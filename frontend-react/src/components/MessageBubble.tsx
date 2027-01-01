@@ -46,33 +46,38 @@ function AttachmentChip({ attachment }: { attachment: Attachment }) {
 
 function MarkdownContent({ content, streaming }: { content: string; streaming: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const html = useMemo(() => (streaming ? null : renderMarkdown(content)), [content, streaming])
+  const [liveContent, setLiveContent] = useState(content)
+
+  // While streaming, render markdown from a throttled snapshot so long
+  // responses stay smooth; on completion, render the final content at once.
+  useEffect(() => {
+    if (!streaming) {
+      setLiveContent(content)
+      return
+    }
+    const timer = window.setTimeout(() => setLiveContent(content), 120)
+    return () => window.clearTimeout(timer)
+  }, [content, streaming])
+
+  const html = useMemo(
+    () => renderMarkdown(streaming ? liveContent : content),
+    [streaming, liveContent, content],
+  )
 
   useEffect(() => {
     if (!ref.current) return
-    if (html === null) {
-      ref.current.textContent = content
-      return
-    }
     ref.current.innerHTML = html
     enhanceRendered(ref.current, { allowDiagrams: !streaming })
-  }, [html, content, streaming])
+  }, [html, streaming])
 
-  if (html !== null) {
-    return (
-      <div
-        className="message-content md-body"
-        ref={ref}
-        onClick={(event) => {
-          if (handleRenderClick(event.nativeEvent)) event.stopPropagation()
-        }}
-      />
-    )
-  }
   return (
-    <div className="message-content md-body">
-      <pre className="streaming-plain">{content}</pre>
-    </div>
+    <div
+      className="message-content md-body"
+      ref={ref}
+      onClick={(event) => {
+        if (handleRenderClick(event.nativeEvent)) event.stopPropagation()
+      }}
+    />
   )
 }
 

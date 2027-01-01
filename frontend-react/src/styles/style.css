@@ -605,21 +605,6 @@ a:focus-visible {
 .md-body > :first-child { margin-top: 0; }
 .md-body > :last-child { margin-bottom: 0; }
 
-/* Plain-text preview shown while the model is still streaming */
-.md-body pre.streaming-plain {
-    font-family: inherit;
-    font-size: inherit;
-    line-height: 1.65;
-    color: inherit;
-    background: transparent;
-    border: none;
-    padding: 0;
-    margin: 0;
-    white-space: pre-wrap;
-    overflow-wrap: break-word;
-    word-break: break-word;
-}
-
 .md-body p {
     white-space: normal;
     margin: 0 0 12px;
@@ -888,10 +873,25 @@ a:focus-visible {
 
 /* Composer dock */
 
+.composer-thinking {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 2px 8px 8px;
+}
+
+.composer-thinking-label {
+    font-size: 13.2px;
+    font-weight: 500;
+    color: var(--text-faint);
+    animation: labelPulse 1.6s ease-in-out infinite;
+}
+
 .chat-input-container {
     flex-shrink: 0;
     width: 100%;
-    max-width: 760px;
+    max-width: 75vw;
     margin: 0 auto;
 }
 
@@ -949,7 +949,7 @@ a:focus-visible {
     border: none;
     box-shadow: none;
     padding: 2px 0 10px;
-    max-height: 200px;
+    max-height: 40vh;
     font-size: 17.6px;
     border-radius: 0;
 }

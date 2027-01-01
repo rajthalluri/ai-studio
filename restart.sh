@@ -45,22 +45,31 @@ done
 stop_port() {
   local port="$1" label="$2"
   local pids
-  pids="$(lsof -ti tcp:"$port" 2>/dev/null || true)"
+  # Only match the process(es) LISTENing on the port. Without -sTCP:LISTEN,
+  # lsof also returns browsers/clients connected to the port, which would
+  # get killed too.
+  pids="$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null || true)"
   if [ -z "$pids" ]; then
     echo "• Nothing running on port $port ($label)"
-    return
+    return 0
   fi
   echo "• Stopping $label (port $port): PID $(echo "$pids" | tr '\n' ' ')"
   kill $pids 2>/dev/null || true
   for _ in 1 2 3 4 5; do
     sleep 1
-    lsof -ti tcp:"$port" >/dev/null 2>&1 || return
+    # Explicit `return 0`: a bare `return` here would propagate lsof's
+    # non-zero "no process found" exit status, and `set -e` would kill the
+    # whole script silently right after stopping the stack.
+    if ! lsof -ti tcp:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+      return 0
+    fi
   done
-  pids="$(lsof -ti tcp:"$port" 2>/dev/null || true)"
+  pids="$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null || true)"
   if [ -n "$pids" ]; then
     echo "• Force-killing $label: PID $(echo "$pids" | tr '\n' ' ')"
     kill -9 $pids 2>/dev/null || true
   fi
+  return 0
 }
 
 echo "== Stopping stack =="

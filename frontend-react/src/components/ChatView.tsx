@@ -96,6 +96,8 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
   const pcmChunksRef = useRef<Float32Array[]>([])
   const sourceRateRef = useRef(0)
   const dictationPrefixRef = useRef('')
+  const dictationTimerRef = useRef<number | null>(null)
+  const dictationBusyRef = useRef(false)
 
   const getMessages = useCallback(() => messagesRef.current, [])
   const readAloud = useReadAloud({ getMessages, onToast: showToast })
@@ -283,6 +285,8 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
       setTyping(false)
       setStreamStartedAt(null)
       abortRef.current = null
+      // Generation fully finished — hand the composer back to the user.
+      textareaRef.current?.focus()
       if (readAloudRef.current.autoRead) {
         const finalMessages = messagesRef.current
         for (let i = finalMessages.length - 1; i >= 0; i--) {
@@ -416,6 +420,11 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
 
   const stopRecording = useCallback(async () => {
     setRecording(false)
+    if (dictationTimerRef.current) {
+      window.clearInterval(dictationTimerRef.current)
+      dictationTimerRef.current = null
+    }
+    dictationBusyRef.current = false
     const node = captureNodeRef.current
     if (node) {
       node.onaudioprocess = null
@@ -452,6 +461,31 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
     }
   }, [applyDictationText, showToast])
 
+  // Transcribe the audio captured so far and update the composer live,
+  // so dictation text appears in real time while the user keeps talking.
+  const streamTranscribe = useCallback(async () => {
+    if (dictationBusyRef.current) return
+    const chunks = pcmChunksRef.current
+    if (!chunks.length) return
+    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+    if (totalLength < sourceRateRef.current * 0.5) return
+
+    dictationBusyRef.current = true
+    try {
+      const raw = concatPcm(chunks.slice(), totalLength)
+      const wav = buildWav(resample(raw, sourceRateRef.current, 16000), 16000)
+      const data = await api.transcribe(new File([wav], 'dictation.wav', { type: 'audio/wav' }))
+      if (data.status === 'success' && !data.error) {
+        const text = (data.result || '').trim()
+        if (text) applyDictationText(text)
+      }
+    } catch {
+      // Keep the previous text; retry on the next tick.
+    } finally {
+      dictationBusyRef.current = false
+    }
+  }, [applyDictationText])
+
   const startRecording = useCallback(async () => {
     let stream: MediaStream
     try {
@@ -462,6 +496,7 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
     }
     micStreamRef.current = stream
     pcmChunksRef.current = []
+    dictationBusyRef.current = false
     dictationPrefixRef.current = input.trim()
 
     const AudioCtx = window.AudioContext
@@ -480,7 +515,12 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
     silentGain.connect(ctx.destination)
     captureNodeRef.current = captureNode
     setRecording(true)
-  }, [input, showToast])
+    // Re-transcribe every few seconds so words appear in the chat box live.
+    dictationTimerRef.current = window.setInterval(() => {
+      void streamTranscribe()
+    }, 3000)
+    showToast('Listening… your words appear live in the chat box', 'info')
+  }, [input, showToast, streamTranscribe])
 
   const toggleRecording = useCallback(() => {
     if (recording) void stopRecording()
@@ -561,7 +601,7 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
     setInput(value)
     const el = event.target
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`
     const term = value.trim()
     if (term.startsWith('/') && !term.includes(' ')) {
       setSlashOpen(true)
@@ -582,6 +622,8 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
   }, [])
 
   const hasPending = attachments.length > 0 || pendingImages.length > 0
+  // True once the first token has arrived and the response is still streaming.
+  const isStreamingAnswer = streaming && messages.length > 0 && messages[messages.length - 1]?.role === 'assistant'
   const lastAssistantIndex = (() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role === 'assistant') return i
@@ -706,6 +748,14 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
                 )
               })}
             </div>
+            {isStreamingAnswer && (
+              <div className="composer-thinking" role="status" aria-live="polite">
+                <span className="composer-thinking-label">Agent is thinking</span>
+                <div className="typing-dots">
+                  <span /><span /><span />
+                </div>
+              </div>
+            )}
             <div className="chat-input">
               <div className="tool-buttons">
                 <button className="tool-btn" title="Analyze an image" onClick={() => onOpenModal('vision')}>
@@ -741,7 +791,8 @@ const ChatView = forwardRef<ChatHandle, Props>(function ChatView(
               <textarea
                 id="chat-input"
                 ref={textareaRef}
-                placeholder="Message your local model..."
+                disabled={streaming}
+                placeholder={streaming ? 'Generating response…' : 'Message your local model...'}
                 rows={1}
                 value={input}
                 onChange={handleInputChange}
