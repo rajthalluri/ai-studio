@@ -6,15 +6,15 @@ or any Mermaid tool. A polished standalone version also lives in
 
 ```mermaid
 flowchart TB
-    subgraph Client["Browser — Frontend (static, vanilla JS)"]
-        UI["index.html + css/style.css"]
-        Views["Views: Chat / Vision / Docs / Voice / ImageGen / Sessions / Settings"]
-        APIJS["js/api.js — REST + WebSocket client<br/>(SSE streaming, marked/hljs/mermaid rendering)"]
+    subgraph Client["Browser — Frontend (React + TypeScript, Vite build)"]
+        UI["frontend-react/dist — index.html + bundled assets"]
+        Views["Components: Chat / Vision / Docs / Voice / ImageGen / Sessions / Settings"]
+        APIJS["src/api.ts — typed REST + WebSocket client<br/>(SSE streaming, marked/dompurify/hljs/mermaid rendering)"]
         Views --> APIJS
     end
 
     subgraph Backend["FastAPI Backend (backend/main.py, Python)"]
-        HTTP["API Layer<br/>REST endpoints - WebSocket - streaming responses<br/>CORS middleware - /static mount"]
+        HTTP["API Layer<br/>REST endpoints - WebSocket - streaming responses<br/>CORS middleware - serves React build at /"]
 
         subgraph Orchestration["Orchestration"]
             Router["TaskRouter<br/>orchestrator/router.py"]
@@ -72,8 +72,8 @@ flowchart TB
 
 | Layer | Where | Responsibility |
 |---|---|---|
-| Frontend | `frontend/` | Single-page UI; all AI interactions via `api.js` over REST/WebSocket |
-| API layer | `backend/main.py` | Routes, Pydantic models, file uploads, streaming, static hosting |
+| Frontend | `frontend-react/` | Single-page React UI (Vite + TypeScript); all AI interactions via typed `src/api.ts` client over REST/WebSocket |
+| API layer | `backend/main.py` | Routes, Pydantic models, file uploads, streaming, serves the React build from `frontend-react/dist/` |
 | Orchestration | `backend/orchestrator/` | `TaskRouter` dispatches to capabilities; `SessionManager` tracks conversations |
 | Capabilities | `backend/capabilities/` | One module per modality (chat, vision, docs, voice, image gen) |
 | Providers | `backend/providers/` | Pluggable registry; everything is an OpenAI-compatible endpoint |

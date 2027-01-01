@@ -22,19 +22,16 @@ ai-studio/
 │   ├── capabilities/        # Feature modules
 │   ├── orchestrator/        # Task routing
 │   └── utils/               # Utilities
-├── frontend/
-│   ├── index.html           # Main UI
-│   ├── css/
-│   │   └── style.css        # Styling
-│   └── js/
-│       ├── app.js           # Main app logic
-│       ├── api.js           # API client
-│       ├── chat.js          # Chat view
-│       ├── vision.js        # Vision view
-│       ├── docs.js          # Documents view
-│       ├── voice.js         # Voice view
-│       ├── imagegen.js      # Image generation
-│       └── settings.js      # Settings
+├── frontend-react/
+│   ├── index.html           # App entry HTML
+│   ├── src/
+│   │   ├── main.tsx         # App bootstrap
+│   │   ├── App.tsx          # App shell & routing
+│   │   ├── api.ts           # Typed API client
+│   │   ├── components/      # Views (chat, vision, docs, voice, …)
+│   │   └── styles/          # Styling
+│   └── dist/                # Production build served by FastAPI
+├── restart.sh               # Stop, rebuild UI, and restart the stack
 ├── requirements.txt         # Python dependencies
 ├── setup.sh                 # Setup script
 ├── run.sh                   # Run script
@@ -115,7 +112,7 @@ To add a new capability (e.g., video analysis):
 1. Create a new file in `backend/capabilities/your_capability.py`
 2. Implement the capability class
 3. Register it in `backend/orchestrator/router.py`
-4. Add UI in `frontend/js/your_capability.js`
+4. Add UI in `frontend-react/src/components/` (React component)
 
 ## Configuration
 
@@ -149,7 +146,7 @@ source venv/bin/activate
 
 ## Next Steps
 
-- **Customize the UI** - Edit `frontend/css/style.css`
+- **Customize the UI** - Edit `frontend-react/src/styles/style.css`
 - **Add new features** - Create new capability modules
 - **Add more providers** - Extend the provider registry
 - **Package as desktop app** - Use Electron or Tauri

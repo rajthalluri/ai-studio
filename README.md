@@ -14,7 +14,7 @@ A unified interface for local AI models — chat, vision, document analysis, voi
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Frontend (HTML/CSS/JS)              │
+│              Frontend (React + TypeScript, Vite)         │
 └─────────────────────────────────────────────────────────┘
                           │
                           ▼
@@ -42,6 +42,7 @@ A unified interface for local AI models — chat, vision, document analysis, voi
 ### Prerequisites
 
 - Python 3.9+
+- Node.js 18+ (for building the React UI)
 - At least one local AI provider installed:
   - [LM Studio](https://lmstudio.ai/)
   - [Ollama](https://ollama.ai/)
@@ -55,13 +56,24 @@ A unified interface for local AI models — chat, vision, document analysis, voi
 ./setup.sh
 ```
 
-2. **Start the server:**
+2. **Build the React UI (first time only):**
+
+```bash
+cd frontend-react
+npm install
+npm run build
+cd ..
+```
+
+3. **Start the server:**
 
 ```bash
 ./run.sh
 ```
 
-3. **Open your browser:**
+Alternatively, use `./restart.sh` to rebuild the UI and start the stack in one step.
+
+4. **Open your browser:**
 
 Navigate to [http://localhost:8000](http://localhost:8000)
 
@@ -112,19 +124,16 @@ ai-studio/
 │       ├── files.py
 │       ├── audio.py
 │       └── streaming.py
-├── frontend/
+├── frontend-react/          # React UI (Vite + TypeScript)
 │   ├── index.html
-│   ├── css/
-│   │   └── style.css
-│   └── js/
-│       ├── app.js
-│       ├── api.js
-│       ├── chat.js
-│       ├── vision.js
-│       ├── docs.js
-│       ├── voice.js
-│       ├── imagegen.js
-│       └── settings.js
+│   ├── src/
+│   │   ├── main.tsx
+│   │   ├── App.tsx
+│   │   ├── api.ts           # Typed API client
+│   │   ├── components/      # Views & UI components
+│   │   └── styles/          # style.css + github.min.css
+│   └── dist/                # Production build served by FastAPI
+├── restart.sh               # Stop, rebuild UI, and restart the stack
 ├── requirements.txt
 ├── setup.sh
 └── run.sh
@@ -143,12 +152,25 @@ ai-studio/
 
 ## Development
 
+### Backend
+
 To run in development mode with auto-reload:
 
 ```bash
 source venv/bin/activate
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+### Frontend
+
+For UI development with hot reload:
+
+```bash
+cd frontend-react
+npm run dev    # Vite dev server on http://localhost:5173, API proxied to backend
+```
+
+`./restart.sh --dev` runs both the backend and the Vite dev server together.
 
 ## Troubleshooting
 

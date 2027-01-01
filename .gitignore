@@ -35,9 +35,8 @@ outputs/
 *.log
 logs/
 
-# Node (if frontend ever uses npm)
+# Node
 node_modules/
-package-lock.json
 yarn.lock
 
 # Build
