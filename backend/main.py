@@ -58,10 +58,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount static files for the frontend
-frontend_path = Path(__file__).parent.parent / "frontend"
-if frontend_path.exists():
-    app.mount("/static", StaticFiles(directory=frontend_path), name="static")
+# The React UI builds into frontend-react/dist. When a build is present it is
+# served at "/" (including its /assets bundle).
+dist_path = Path(__file__).parent.parent / "frontend-react" / "dist"
+react_index_path = dist_path / "index.html"
+if (dist_path / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=dist_path / "assets"), name="dist-assets")
 
 # Initialize settings and router
 settings = get_settings()
@@ -155,8 +157,13 @@ class VisionAnalyzeRequest(BaseModel):
 # =============================================================================
 @app.get("/")
 async def root():
-    """Serve the frontend."""
-    return FileResponse(frontend_path / "index.html")
+    """Serve the React UI build."""
+    if not react_index_path.exists():
+        raise HTTPException(
+            status_code=503,
+            detail="UI not built. Run './restart.sh' or 'npm run build' in frontend-react/.",
+        )
+    return FileResponse(react_index_path)
 
 
 @app.get("/health")
