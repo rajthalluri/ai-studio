@@ -386,6 +386,26 @@ a:focus-visible {
     padding: 8px 28px 20px;
 }
 
+/* Hero (empty chat) state: the welcome card and the composer float
+   centered in the viewport together. As soon as the first message is
+   sent, JS removes this class and the composer docks back at the bottom. */
+.chat-container.hero-mode {
+    justify-content: center;
+    /* Lift the welcome + composer group above dead-center (Claude-style),
+       so the box sits around 40% of the viewport height instead of feeling
+       low with empty space piled up underneath it. */
+    padding-bottom: 18vh;
+}
+
+.chat-container.hero-mode .chat-messages {
+    flex: 0 1 auto;
+}
+
+.chat-container.hero-mode .welcome-message {
+    margin: 0 auto;
+    padding-bottom: 26px;
+}
+
 .chat-messages {
     flex: 1;
     min-height: 0;
@@ -498,6 +518,19 @@ a:focus-visible {
 
 .message.assistant {
     align-self: stretch;
+    position: relative;
+    flex-wrap: wrap;
+}
+
+.message.assistant .message-content {
+    flex: 1;
+}
+
+/* The action pill row / mini-player sits under the bubble, aligned with
+   the content (avatar is 36px + 12px gap) */
+.message.assistant .msg-actions {
+    flex-basis: 100%;
+    margin-left: 48px;
 }
 
 .message-avatar {
@@ -842,16 +875,20 @@ a:focus-visible {
 
 .chat-input-container {
     flex-shrink: 0;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
 }
 
 .chat-input {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: 8px;
-    padding: 9px 9px 9px 12px;
+    padding: 16px 14px 10px;
     background: #fff;
     border: 1px solid var(--border);
-    border-radius: 18px;
+    border-radius: 22px;
     box-shadow: 0 6px 24px rgba(80, 60, 30, 0.07);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -865,7 +902,7 @@ a:focus-visible {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding-bottom: 5px;
+    margin-right: auto;
 }
 
 .tool-btn {
@@ -889,13 +926,16 @@ a:focus-visible {
 }
 
 .chat-input textarea {
-    flex: 1;
+    order: -1;
+    flex: 0 0 100%;
+    min-height: 118px;
+    resize: none;
     background: transparent;
     border: none;
     box-shadow: none;
-    padding: 8px 2px;
+    padding: 2px 0 10px;
     max-height: 200px;
-    font-size: 15px;
+    font-size: 16px;
     border-radius: 0;
 }
 
@@ -1026,96 +1066,198 @@ a:focus-visible {
     background: rgba(180, 85, 45, 0.05);
 }
 
-.tool-btn.active {
-    color: var(--accent);
-    background: rgba(180, 85, 45, 0.12);
-}
-
-.readaloud-bar {
-    display: none;
+/* Mini-player pill inside the message being read */
+.mini-player {
+    display: inline-flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 10px;
-    padding: 8px 12px;
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    box-shadow: 0 6px 24px rgba(80, 60, 30, 0.07);
+    gap: 8px;
+    background: rgba(180, 85, 45, 0.08);
+    border: 1px solid rgba(180, 85, 45, 0.35);
+    border-radius: 999px;
+    padding: 4px 10px 4px 5px;
 }
 
-.readaloud-bar.visible {
-    display: flex;
-}
-
-.ra-controls {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.ra-btn {
-    width: 32px;
-    height: 32px;
+.mini-player .mp-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: none;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--text-dim);
-    cursor: pointer;
-    transition: all 0.18s ease;
+    flex-shrink: 0;
+    transition: background 0.18s ease;
 }
 
-.ra-btn:hover {
-    color: var(--accent);
-    background: rgba(180, 85, 45, 0.10);
-}
-
-.ra-btn-primary {
-    width: 38px;
-    height: 38px;
-    color: #fff;
-    background: var(--accent);
-    border-radius: 50%;
-}
-
-.ra-btn-primary:hover {
-    color: #fff;
+.mini-player .mp-btn:hover {
     background: #9c4826;
 }
 
-.ra-meta {
-    flex: 1;
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
+.mini-player .mp-btn svg {
+    width: 12px;
+    height: 12px;
 }
 
-.ra-title {
-    font-size: 13px;
+.mini-player .mp-ghost {
+    background: transparent;
+    color: var(--accent);
+}
+
+.mini-player .mp-ghost:hover {
+    background: rgba(180, 85, 45, 0.15);
+}
+
+.mini-player .mp-stop {
+    background: var(--ink);
+}
+
+.mini-player .mp-stop:hover {
+    background: #17140f;
+}
+
+.mini-player .mp-label {
+    font-size: 11.5px;
     font-weight: 600;
-    color: var(--text);
-}
-
-.ra-status,
-.ra-progress {
-    font-size: 12px;
-    color: var(--text-faint);
+    color: var(--accent);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.ra-settings-wrap {
+.mini-player .mp-gear {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid rgba(180, 85, 45, 0.35);
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.18s ease;
+}
+
+.mini-player .mp-gear:hover {
+    background: rgba(180, 85, 45, 0.15);
+}
+
+.mini-player .mp-gear svg {
+    width: 12px;
+    height: 12px;
+}
+
+/* Export dropdown under each response */
+.msg-export-wrap {
     position: relative;
+    display: inline-flex;
 }
 
-.ra-settings-pop {
+.msg-export-wrap .export-chevron {
+    margin-left: -1px;
+    opacity: 0.7;
+}
+
+.msg-export-menu {
+    display: none;
     position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
+    left: 0;
+    top: calc(100% + 6px);
+    min-width: 210px;
+    padding: 5px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(80, 60, 30, 0.15);
+    z-index: 60;
+}
+
+.msg-export-wrap.open .msg-export-menu {
+    display: block;
+}
+
+.msg-export-menu button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.msg-export-menu button:hover {
+    background: rgba(180, 85, 45, 0.08);
+    color: var(--accent);
+}
+
+/* Floating selection toolbar (dark, appears at a text selection) */
+.sel-toolbar {
+    position: fixed;
+    display: none;
+    align-items: center;
+    gap: 2px;
+    background: #2e2a24;
+    border-radius: 10px;
+    padding: 5px 6px;
+    box-shadow: 0 8px 24px rgba(40, 30, 15, 0.35);
+    z-index: 70;
+}
+
+.sel-toolbar.visible {
+    display: inline-flex;
+}
+
+.sel-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+    color: #f3ede1;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sel-toolbar button svg {
+    width: 13px;
+    height: 13px;
+}
+
+.sel-toolbar button:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.sel-toolbar button.primary {
+    background: var(--accent);
+}
+
+.sel-toolbar button.primary:hover {
+    background: #c25f34;
+}
+
+.sel-toolbar .sep {
+    width: 1px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.18);
+    margin: 0 3px;
+}
+
+/* Read-aloud voice/speed settings popover (anchored to the mini-player gear) */
+.ra-settings-pop {
+    position: fixed;
     width: 240px;
     padding: 12px;
     background: #fff;
@@ -1123,7 +1265,7 @@ a:focus-visible {
     border-radius: 14px;
     box-shadow: 0 10px 30px rgba(80, 60, 30, 0.15);
     display: none;
-    z-index: 60;
+    z-index: 80;
 }
 
 .ra-settings-pop.open {
@@ -1893,33 +2035,33 @@ a:focus-visible {
 
 .sessions-panel {
     flex-shrink: 0;
-    width: 280px;
+    width: 264px;
     height: 100vh;
     height: 100dvh;
     background: var(--panel);
-    border-right: 1px solid #e9e1d3;
+    border-right: 1px solid var(--border-soft);
     display: flex;
     flex-direction: column;
-    padding: 16px;
+    padding: 0;
     margin-left: 0;
     transition: margin-left 0.28s ease, transform 0.28s ease;
 }
 
 /* Desktop: collapsing slides the panel out of the row */
 .app-container.sessions-collapsed .sessions-panel {
-    margin-left: -280px;
+    margin-left: -264px;
 }
 
 .sessions-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    padding: 14px 14px 10px;
 }
 
 .sessions-panel-header h2 {
     font-family: var(--font-display);
-    font-size: 20px;
+    font-size: 16px;
     font-weight: 600;
     margin: 0;
 }
@@ -1943,15 +2085,27 @@ a:focus-visible {
 }
 
 .new-chat-btn {
-    width: 100%;
-    margin-bottom: 14px;
+    width: calc(100% - 28px);
+    margin: 0 14px 10px;
     flex-shrink: 0;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: var(--shadow-md);
+}
+
+.new-chat-btn:hover {
+    background: var(--accent);
+    filter: brightness(0.94);
 }
 
 .sessions-list {
     flex: 1;
     overflow-y: auto;
-    padding-right: 2px;
+    padding: 0 8px 12px;
 }
 
 .sessions-empty {
@@ -1961,19 +2115,24 @@ a:focus-visible {
     padding: 24px 12px;
 }
 
+/* Single-line rail rows: title (ellipsized) + compact time; the action
+   buttons replace the time on hover. */
 .session-item {
     position: relative;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    padding: 12px;
-    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    margin-bottom: 2px;
     cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    color: var(--text-dim);
+    font-size: 13px;
+    transition: background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
 
 .session-item:hover {
-    background: #ece4d5;
+    background: rgba(180, 85, 45, 0.1);
 }
 
 .session-item:hover .session-item-title {
@@ -1981,86 +2140,140 @@ a:focus-visible {
 }
 
 .session-item-title {
-    font-weight: 600;
-    font-size: 14px;
-    color: var(--text-dim);
-    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+    font-weight: inherit;
+    font-size: 13px;
+    color: inherit;
+    line-height: 1.35;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding-right: 52px;
-}
-
-.session-item-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--text-faint);
-    min-width: 0;
-}
-
-.provider-badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--grad-soft);
-    color: #b4552d;
-    font-size: 11px;
-    font-weight: 600;
-    flex-shrink: 0;
-}
-
-.session-model {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
 }
 
-.session-time {
-    margin-left: auto;
-    flex-shrink: 0;
-}
-
-.session-item-count {
-    margin-top: 4px;
-    font-size: 11px;
+.sessions-section-label {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--text-faint);
+    padding: 10px 8px 5px;
 }
 
-.session-actions {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    display: flex;
-    gap: 4px;
-    opacity: 0;
+/* Pinned sessions are marked only by the 📌 prefix on the title —
+   no background or border, so a pinned item never looks "active".
+   The accent highlight belongs exclusively to the active session. */
+
+.session-item.active {
+    background: var(--panel-solid);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
+}
+
+.session-item.active .session-item-title {
+    color: var(--text);
+}
+
+.session-item.pinned .session-item-title::before {
+    content: '📌 ';
+    font-size: 11px;
+}
+
+.session-item-time {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--text-faint);
+    flex-shrink: 0;
     transition: opacity 0.15s ease;
 }
 
-.session-item:hover .session-actions {
-    opacity: 1;
-}
-
-.session-action-btn {
+/* Row actions live behind a single ⋯ button (shown on hover) that opens
+   a small dropdown menu, so the title keeps the full row width. */
+.session-more-btn {
     border: none;
-    background: rgba(80, 60, 30, 0.05);
-    border-radius: 8px;
-    width: 26px;
-    height: 26px;
+    background: transparent;
+    border-radius: 6px;
+    width: 22px;
+    height: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: 14px;
+    line-height: 1;
+    color: var(--text-faint);
+    flex-shrink: 0;
     cursor: pointer;
-    transition: background 0.15s ease;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease, background 0.15s ease;
 }
 
-.session-action-btn:hover {
+.session-item:hover .session-more-btn,
+.session-more-btn.open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.session-more-btn:hover,
+.session-item:hover .session-more-btn {
     background: rgba(180, 85, 45, 0.15);
+    color: var(--text);
+}
+
+.session-item:hover .session-item-time {
+    opacity: 0;
+}
+
+.session-menu {
+    position: fixed;
+    z-index: 60;
+    min-width: 160px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px;
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md, 0 8px 24px rgba(40, 25, 15, 0.18));
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s;
+}
+
+.session-menu.open {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.session-menu-item {
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.session-menu-item:hover {
+    background: rgba(180, 85, 45, 0.12);
+    color: var(--text);
+}
+
+.session-menu-item.session-delete:hover {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+}
+
+html.dark .session-item.active {
+    background: #332c23;
 }
 
 /* ==========================================================================
@@ -2113,6 +2326,60 @@ a:focus-visible {
 
 .attachment-remove:hover {
     color: #b4552d;
+}
+
+/* Pasted image chips in the composer */
+.image-attach-chip {
+    position: relative;
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #f7ecdd;
+    padding: 3px;
+    line-height: 0;
+}
+
+.image-attach-chip img {
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 7px;
+    display: block;
+}
+
+.image-attach-chip .attachment-remove {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel, #fff);
+    border: 1px solid var(--border);
+    font-size: 12px;
+}
+
+.image-attach-chip .attachment-remove:hover {
+    color: #b4552d;
+}
+
+/* Images shown inside a sent user message */
+.message-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.message-image {
+    max-width: 240px;
+    max-height: 180px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+    display: block;
 }
 
 .attachment-chip.sent {
@@ -2266,4 +2533,747 @@ body.diagram-viewer-open {
 /* svg-pan-zoom control icons should sit above the canvas */
 .diagram-viewer-canvas .svg-pan-zoom_control {
     z-index: 5;
+}
+
+/* ==========================================================================
+   Command center — model health pill, command palette, status strip,
+   slash menu, jump-to-latest pill, sessions search, attachment badges.
+   ========================================================================== */
+
+/* The real provider/model <select>s stay in the DOM (all existing logic
+   reads them) but are visually hidden; the health pill drives them. */
+.hidden-selects {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ----- Model health pill ----- */
+.pill-wrap {
+    position: relative;
+}
+
+.model-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-solid);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    max-width: 340px;
+}
+
+.model-pill:hover {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-md);
+}
+
+.model-pill .dot,
+.mp-provider .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text-faint);
+}
+
+.dot.online {
+    background: var(--green);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.dot.offline {
+    background: var(--red);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+}
+
+.dot.empty {
+    background: var(--amber);
+    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+}
+
+.dot.checking {
+    background: var(--amber);
+    animation: pill-pulse 1.2s ease infinite;
+}
+
+@keyframes pill-pulse {
+    50% { opacity: 0.35; }
+}
+
+.pill-provider-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pill-sep {
+    color: var(--text-faint);
+    font-weight: 400;
+}
+
+.pill-model-name {
+    color: var(--text-dim);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pill-chevron {
+    color: var(--text-faint);
+    flex-shrink: 0;
+}
+
+/* ----- Provider/model popover ----- */
+.model-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 330px;
+    max-height: 70vh;
+    overflow-y: auto;
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    padding: 8px;
+    display: none;
+    z-index: 150;
+}
+
+.model-popover.open {
+    display: block;
+}
+
+.mp-label {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    padding: 8px 8px 5px;
+}
+
+.mp-provider {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: none;
+    background: none;
+    color: var(--text-dim);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s ease;
+}
+
+.mp-provider:hover {
+    background: rgba(180, 85, 45, 0.07);
+    color: var(--text);
+}
+
+.mp-provider.current {
+    background: var(--panel);
+    color: var(--text);
+}
+
+.mp-provider-name {
+    flex: 1;
+}
+
+.mp-latency {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-faint);
+}
+
+.mp-filter {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    outline: none;
+    margin-bottom: 6px;
+}
+
+.mp-filter:focus {
+    border-color: var(--accent);
+}
+
+.mp-model {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: none;
+    background: none;
+    color: var(--text-dim);
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s ease;
+}
+
+.mp-model:hover {
+    background: rgba(180, 85, 45, 0.07);
+    color: var(--text);
+}
+
+.mp-model.current {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.mp-model-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mp-check {
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+.mp-empty {
+    padding: 10px;
+    font-size: 12.5px;
+    color: var(--text-faint);
+}
+
+/* ----- Palette trigger button ----- */
+.palette-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-solid);
+    color: var(--text-faint);
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.palette-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-dim);
+}
+
+.palette-btn kbd {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+}
+
+/* ----- Theme toggle icon swap ----- */
+#theme-toggle .theme-icon-sun {
+    display: none;
+}
+
+html.dark #theme-toggle .theme-icon-moon {
+    display: none;
+}
+
+html.dark #theme-toggle .theme-icon-sun {
+    display: block;
+}
+
+/* ----- Live status strip ----- */
+.status-strip {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 22px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+    background: var(--panel);
+    border-bottom: 1px solid var(--border-soft);
+    flex-shrink: 0;
+}
+
+.status-strip.active {
+    display: flex;
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pill-pulse 1.2s ease infinite;
+    flex-shrink: 0;
+}
+
+.status-sep {
+    color: var(--text-faint);
+}
+
+/* ----- Provider offline banner ----- */
+.offline-banner {
+    display: none;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 22px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+    background: rgba(217, 119, 6, 0.09);
+    border-bottom: 1px solid rgba(217, 119, 6, 0.3);
+    flex-shrink: 0;
+}
+
+.offline-banner.show {
+    display: flex;
+}
+
+.offline-banner svg {
+    color: var(--amber);
+    flex-shrink: 0;
+}
+
+.offline-retry {
+    margin-left: auto;
+    padding: 4px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(217, 119, 6, 0.45);
+    background: transparent;
+    color: var(--amber);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.offline-retry:hover {
+    background: rgba(217, 119, 6, 0.12);
+}
+
+.offline-retry:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* ----- Jump-to-latest pill ----- */
+.chat-container {
+    position: relative;
+}
+
+.jump-pill {
+    position: absolute;
+    bottom: 180px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text);
+    cursor: pointer;
+    z-index: 60;
+}
+
+.jump-pill.show {
+    display: flex;
+    animation: jump-pop 0.15s ease;
+}
+
+@keyframes jump-pop {
+    from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ----- Sessions search ----- */
+.sessions-search {
+    position: relative;
+    margin: 0 14px 10px;
+    flex-shrink: 0;
+}
+
+.sessions-search svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-faint);
+    pointer-events: none;
+}
+
+.sessions-search input {
+    width: 100%;
+    padding: 8px 10px 8px 30px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--panel-solid);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+.sessions-search input:focus {
+    border-color: var(--accent);
+}
+
+.sessions-search input::placeholder {
+    color: var(--text-faint);
+}
+
+/* ----- Slash-command menu ----- */
+.chat-input-container {
+    position: relative;
+}
+
+.slash-menu {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    width: 330px;
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    display: none;
+    z-index: 80;
+}
+
+.slash-menu.open {
+    display: block;
+}
+
+.slash-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 13px;
+    font-size: 13px;
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.1s ease;
+}
+
+.slash-item:hover,
+.slash-item.sel {
+    background: rgba(180, 85, 45, 0.08);
+}
+
+.slash-item .cmd {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 600;
+    width: 62px;
+    flex-shrink: 0;
+}
+
+.slash-item .desc {
+    color: var(--text-faint);
+    font-size: 11.5px;
+}
+
+/* ----- Command palette ----- */
+.palette-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(46, 42, 36, 0.35);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 300;
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 14vh;
+}
+
+.palette-overlay.open {
+    display: flex;
+}
+
+.palette {
+    width: min(560px, 92vw);
+    max-height: 60vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    animation: modalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.palette input {
+    width: 100%;
+    padding: 14px 16px;
+    border: none;
+    border-bottom: 1px solid var(--border-soft);
+    background: none;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 14px;
+    outline: none;
+    flex-shrink: 0;
+}
+
+.palette input::placeholder {
+    color: var(--text-faint);
+}
+
+.palette-list {
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.palette-section {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    padding: 10px 10px 5px;
+}
+
+.palette-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    font-size: 13px;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: background 0.1s ease;
+}
+
+.palette-item.sel {
+    background: rgba(180, 85, 45, 0.09);
+    color: var(--text);
+}
+
+.palette-item .p-icon {
+    width: 20px;
+    text-align: center;
+    flex-shrink: 0;
+    font-size: 12px;
+}
+
+.palette-item .p-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palette-empty {
+    padding: 22px;
+    color: var(--text-faint);
+    font-size: 13px;
+    text-align: center;
+}
+
+.palette-foot {
+    display: flex;
+    gap: 14px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 11px;
+    color: var(--text-faint);
+    flex-shrink: 0;
+}
+
+.palette-foot kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+}
+
+/* ----- Attachment chip badges ----- */
+.chip-ext {
+    display: inline-grid;
+    place-items: center;
+    min-width: 32px;
+    padding: 2px 5px;
+    border-radius: 6px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.chip-ext.ext-pdf { background: #e05c4a; }
+.chip-ext.ext-img { background: #5b8def; }
+.chip-ext.ext-sheet { background: #3f9e6e; }
+.chip-ext.ext-doc { background: #8b6fc9; }
+.chip-ext.ext-slide { background: #e08a3c; }
+.chip-ext.ext-txt { background: #8a8171; }
+.chip-ext.ext-file { background: #a89a83; }
+
+.chip-size {
+    color: var(--text-faint);
+    font-weight: 500;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.attachment-chip.sent .chip-size {
+    color: rgba(255, 255, 255, 0.65);
+}
+
+/* ----- Composer hint keys ----- */
+.composer-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+}
+
+/* ==========================================================================
+   Warm dark theme — redefines the palette variables; a few hardcoded
+   light surfaces are overridden below.
+   ========================================================================== */
+html.dark {
+    --bg: #1c1915;
+    --panel: #23201b;
+    --panel-solid: #282420;
+    --border: #3d372e;
+    --border-soft: #332e27;
+    --text: #ece4d5;
+    --text-dim: #a89a83;
+    --text-faint: #6f6657;
+
+    --indigo: #e07a4f;
+    --violet: #e07a4f;
+    --cyan: #e07a4f;
+    --cyan-bright: #e07a4f;
+    --accent: #e07a4f;
+
+    --ink: #2e2a24;
+
+    --grad: linear-gradient(135deg, #3a342b 0%, #4a4234 130%);
+    --grad-soft: linear-gradient(135deg, rgba(224, 122, 79, 0.12), rgba(224, 122, 79, 0.06));
+    --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5);
+
+    color-scheme: dark;
+}
+
+html.dark .message.assistant .message-content {
+    background: var(--panel-solid);
+    color: var(--text);
+}
+
+html.dark .message.user .message-content {
+    color: #f0e9dc;
+}
+
+html.dark .primary-btn {
+    background: var(--accent);
+    color: #fff;
+}
+
+html.dark .chat-input {
+    background: var(--panel-solid);
+}
+
+html.dark .copy-code-btn {
+    background: var(--panel-solid);
+    color: var(--text-dim);
+}
+
+html.dark .md-body strong {
+    color: var(--text);
+}
+
+html.dark .md-body tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+html.dark .msg-export-menu {
+    background: var(--panel-solid);
+}
+
+html.dark .ra-settings-pop {
+    background: var(--panel-solid);
+}
+
+html.dark .attachment-chip {
+    background: #332c23;
+}
+
+html.dark .image-attach-chip {
+    background: #332c23;
+}
+
+html.dark .session-item:hover {
+    background: #2e2921;
+}
+
+html.dark .palette-overlay {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+html.dark body::before {
+    background:
+        radial-gradient(900px 560px at 10% -10%, rgba(224, 122, 79, 0.05), transparent 60%),
+        radial-gradient(820px 520px at 105% 112%, rgba(140, 110, 60, 0.06), transparent 60%);
 }

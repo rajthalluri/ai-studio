@@ -25,6 +25,11 @@ const App = {
         // Initialize provider/selector
         this.initProviderSelector();
 
+        // Command-center UI: theme, model-health pill, Cmd+K palette
+        if (typeof Theme !== 'undefined') Theme.init();
+        if (typeof ModelPill !== 'undefined') ModelPill.init();
+        if (typeof CommandPalette !== 'undefined') CommandPalette.init();
+
         // Load models if needed
         this.loadModels();
     },
@@ -67,6 +72,10 @@ const App = {
         if (providerSelect) {
             providerSelect.addEventListener('change', () => {
                 this.loadModels();
+                if (typeof ModelPill !== 'undefined') {
+                    ModelPill.sync();
+                    ModelPill.checkProvider(providerSelect.value);
+                }
             });
         }
     },
@@ -89,6 +98,7 @@ const App = {
             // Update selector
             if (models.length === 0) {
                 selector.innerHTML = '<option value="">No models found</option>';
+                if (typeof ModelPill !== 'undefined') ModelPill.sync();
                 return;
             }
 
@@ -113,9 +123,14 @@ const App = {
             if (defaultModel && models.some(m => m.id === defaultModel)) {
                 selector.value = defaultModel;
             }
+            if (typeof ModelPill !== 'undefined') ModelPill.sync();
 
         } catch (error) {
             selector.innerHTML = '<option value="">Error loading models</option>';
+            if (typeof ModelPill !== 'undefined') {
+                ModelPill.sync();
+                ModelPill.checkProvider(provider);
+            }
         }
     },
 };

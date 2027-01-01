@@ -89,7 +89,8 @@ class OpenAICompatProvider(BaseProvider):
             if response.status_code >= 400:
                 error_body = await response.aread()
                 raise RuntimeError(
-                    f"Provider error {response.status_code}: {error_body.decode()}"
+                    f"Provider error {response.status_code}: "
+                    + self._extract_error_message(error_body)
                 )
 
             async for line in response.aiter_lines():
@@ -122,9 +123,35 @@ class OpenAICompatProvider(BaseProvider):
         }
 
         resp = await self._client.post("/chat/completions", json=payload)
-        resp.raise_for_status()
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                f"Provider error {resp.status_code}: "
+                + self._extract_error_message(resp.content)
+            )
         data = resp.json()
         return data["choices"][0]["message"]["content"]
+
+    @staticmethod
+    def _extract_error_message(body: bytes) -> str:
+        """
+        Pull a human-readable message out of a provider error body.
+
+        OpenAI-compatible servers usually return
+        {"error": {"message": "..."}}; fall back to the raw (trimmed) body.
+        """
+        text = body.decode(errors="replace").strip()
+        try:
+            parsed = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            return text[:500]
+        error = parsed.get("error") if isinstance(parsed, dict) else None
+        if isinstance(error, dict) and error.get("message"):
+            return str(error["message"])[:500]
+        if isinstance(error, str) and error:
+            return error[:500]
+        if isinstance(parsed, dict) and parsed.get("message"):
+            return str(parsed["message"])[:500]
+        return text[:500]
 
     def _normalize_messages(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
