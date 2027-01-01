@@ -8,6 +8,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js'
 import mermaid from 'mermaid'
+import { openDiagramViewer } from './diagramViewer'
 
 let initialized = false
 let mermaidSeq = 0
@@ -151,6 +152,15 @@ export function enhanceRendered(root: HTMLElement, { allowDiagrams = true } = {}
 export function handleRenderClick(event: MouseEvent): boolean {
   const target = event.target as HTMLElement | null
   if (!target) return false
+  const expandBtn = target.closest('.diagram-expand-btn')
+  if (expandBtn) {
+    const card = expandBtn.closest('.diagram-card')
+    if (card) {
+      openDiagramViewer(card as HTMLElement)
+      return true
+    }
+    return false
+  }
   const copyBtn = target.closest('.copy-code-btn')
   if (copyBtn) {
     const code = copyBtn.closest('.code-card')?.querySelector('code')

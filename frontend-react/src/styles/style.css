@@ -2514,17 +2514,37 @@ body.diagram-viewer-open {
     color: var(--text-dim);
 }
 
-.diagram-viewer-close {
+.diagram-viewer-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.diagram-viewer-zoom-level {
+    min-width: 44px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-dim);
+    user-select: none;
+    margin-right: 4px;
+}
+
+.diagram-viewer-close,
+.diagram-viewer-zoom {
     border: none;
     background: transparent;
     font-size: 17.6px;
+    line-height: 1;
     color: var(--text-dim);
     cursor: pointer;
     padding: 2px 8px;
     border-radius: 8px;
 }
 
-.diagram-viewer-close:hover {
+.diagram-viewer-close:hover,
+.diagram-viewer-zoom:hover {
     background: rgba(180, 85, 45, 0.12);
     color: #b4552d;
 }
@@ -2543,11 +2563,6 @@ body.diagram-viewer-open {
 .diagram-viewer-canvas svg {
     width: 100%;
     height: 100%;
-}
-
-/* svg-pan-zoom control icons should sit above the canvas */
-.diagram-viewer-canvas .svg-pan-zoom_control {
-    z-index: 5;
 }
 
 /* ==========================================================================

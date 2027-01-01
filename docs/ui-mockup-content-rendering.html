@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Studio — Content Rendering Mockup</title>
+<!-- KaTeX (math) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<!-- diff2html (diffs) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/diff2html@3.4.49/bundles/css/diff2html.min.css">
+<!-- highlight.js (code) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css">
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/highlight.min.js"></script>
+<style>
+:root {
+  --bg: #faf6ef; --panel: #f4eee3; --panel-solid: #fffdf8;
+  --border: #ddd2bf; --border-soft: #ece4d5;
+  --text: #2e2a24; --text-dim: #6f6657; --text-faint: #a89a83;
+  --accent: #b4552d;
+  --font-body: 'Manrope', -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 15.5px; }
+.page { max-width: 860px; margin: 0 auto; padding: 40px 24px 120px; }
+h1.page-title { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 6px; }
+p.page-sub { color: var(--text-dim); margin: 0 0 34px; }
+.badge {
+  display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: #fff; background: var(--accent);
+  border-radius: 999px; padding: 3px 10px; vertical-align: middle; margin-left: 8px;
+}
+.badge.have { background: #7a8b6f; }
+.section-label {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--text-faint); margin: 44px 0 10px;
+}
+.note { font-size: 13.5px; color: var(--text-dim); margin: 0 0 14px; }
+.note code, .msg code.kbd-src { background: rgba(180,85,45,0.09); color: #8a3f20; padding: 1px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 12.5px; }
+
+/* ---- chat message chrome (mirrors the real app) ---- */
+.message { display: flex; gap: 14px; }
+.message-avatar {
+  flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--accent);
+  color: #fff; display: flex; align-items: center; justify-content: center; margin-top: 2px;
+}
+.message-content {
+  flex: 1; min-width: 0; background: var(--panel-solid); border: 1px solid var(--border-soft);
+  border-radius: 14px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(60,40,20,0.05);
+}
+
+/* ---- markdown body (mirrors the real stylesheet) ---- */
+.md-body > :first-child { margin-top: 0; }
+.md-body p { margin: 0 0 12px; line-height: 1.65; }
+.md-body h2 { font-size: 20px; margin: 20px 0 10px; }
+.md-body h3 { font-size: 17.5px; margin: 18px 0 8px; }
+.md-body ul, .md-body ol { margin: 0 0 12px; padding-left: 22px; }
+.md-body li { margin-bottom: 5px; line-height: 1.6; }
+.md-body li::marker { color: var(--accent); }
+.md-body a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(180,85,45,0.35); }
+.md-body code { font-family: var(--font-mono); font-size: 13.5px; background: rgba(180,85,45,0.09); color: #8a3f20; padding: 2px 6px; border-radius: 6px; }
+.md-body strong { font-weight: 700; }
+
+/* ---- code card (exists today; mockup adds filename + line numbers) ---- */
+.code-card { margin: 0 0 14px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fffdf8; }
+.code-card-header {
+  display: flex; align-items: center; gap: 10px; padding: 7px 14px;
+  background: var(--panel); border-bottom: 1px solid var(--border-soft);
+  font-size: 12.5px; color: var(--text-dim);
+}
+.code-file { font-family: var(--font-mono); font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 7px; }
+.code-lang { margin-left: auto; text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px; font-weight: 700; }
+.copy-code-btn {
+  border: 1px solid var(--border); background: var(--panel-solid); color: var(--text-dim);
+  font-size: 11.5px; padding: 3px 10px; border-radius: 7px; cursor: pointer; font-family: var(--font-body);
+}
+.copy-code-btn:hover { color: var(--accent); border-color: var(--accent); }
+.code-card pre { margin: 0; padding: 12px 0; overflow-x: auto; font-size: 13.5px; line-height: 1.55; }
+.code-card pre code { background: none; color: inherit; padding: 0; display: block; }
+.code-line { display: block; padding: 0 16px; white-space: pre; }
+.code-line .ln { display: inline-block; width: 2.2em; margin-right: 14px; text-align: right; color: var(--text-faint); user-select: none; }
+.code-tabs { display: flex; gap: 2px; padding: 6px 8px 0; background: var(--panel); border-bottom: 1px solid var(--border-soft); }
+.code-tab {
+  font-size: 12.5px; font-family: var(--font-mono); padding: 6px 14px; cursor: pointer;
+  border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; color: var(--text-dim);
+}
+.code-tab.active { background: #fffdf8; border-color: var(--border-soft); color: var(--text); font-weight: 600; }
+
+/* ---- diagram card (exists; mockup adds architecture diagram + lightbox) ---- */
+.diagram-card { margin: 0 0 14px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fffdf8; }
+.diagram-card-header { display: flex; align-items: center; padding: 7px 14px; background: var(--panel); border-bottom: 1px solid var(--border-soft); }
+.diagram-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.diagram-expand-btn { margin-left: auto; border: 1px solid var(--border); background: var(--panel-solid); color: var(--text-dim); font-size: 11.5px; padding: 3px 10px; border-radius: 7px; cursor: pointer; }
+.diagram-expand-btn:hover { color: var(--accent); border-color: var(--accent); }
+.diagram-scroll { padding: 14px; overflow-x: auto; text-align: center; }
+.diagram-scroll svg { max-width: 100%; height: auto; }
+.lightbox { position: fixed; inset: 0; background: rgba(30,20,10,0.72); display: none; align-items: center; justify-content: center; z-index: 50; padding: 40px; }
+.lightbox.open { display: flex; }
+.lightbox-inner { background: #fffdf8; border-radius: 14px; padding: 22px; max-width: 92vw; max-height: 88vh; overflow: auto; position: relative; }
+.lightbox-close { position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 22px; cursor: pointer; color: var(--text-dim); }
+
+/* ---- callouts / GitHub alerts (NEW) ---- */
+.callout { border: 1px solid var(--border-soft); border-left-width: 4px; border-radius: 10px; padding: 12px 16px; margin: 0 0 14px; background: var(--panel-solid); }
+.callout-title { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.callout-body p:last-child { margin-bottom: 0; }
+.callout.note { border-left-color: #4a76c9; } .callout.note .callout-title { color: #4a76c9; }
+.callout.tip  { border-left-color: #5d9c6a; } .callout.tip  .callout-title { color: #5d9c6a; }
+.callout.warning { border-left-color: #c98a2d; } .callout.warning .callout-title { color: #c98a2d; }
+.callout.danger { border-left-color: #c94a3d; } .callout.danger .callout-title { color: #c94a3d; }
+.callout.important { border-left-color: #8a63c9; } .callout.important .callout-title { color: #8a63c9; }
+
+/* ---- collapsible sections (NEW) ---- */
+details.fold { border: 1px solid var(--border); border-radius: 10px; margin: 0 0 12px; background: var(--panel-solid); overflow: hidden; }
+details.fold summary {
+  cursor: pointer; padding: 10px 16px; font-weight: 600; font-size: 14px;
+  background: var(--panel); list-style: none; display: flex; align-items: center; gap: 9px;
+}
+details.fold summary::before { content: '▸'; color: var(--accent); transition: transform 0.15s ease; }
+details.fold[open] summary::before { transform: rotate(90deg); }
+details.fold .fold-body { padding: 12px 18px; border-top: 1px solid var(--border-soft); }
+details.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---- task list (NEW) ---- */
+ul.task-list { list-style: none; padding-left: 4px; }
+ul.task-list li { display: flex; align-items: flex-start; gap: 9px; }
+ul.task-list input { margin-top: 5px; accent-color: var(--accent); }
+
+/* ---- tables (exists; mockup adds wrapper + sticky header) ---- */
+.table-wrap { overflow-x: auto; margin: 0 0 14px; border: 1px solid var(--border); border-radius: 10px; }
+.md-body table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.md-body th, .md-body td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-soft); }
+.md-body th { background: var(--panel); font-weight: 700; white-space: nowrap; position: sticky; top: 0; }
+.md-body tr:nth-child(even) td { background: rgba(80,60,30,0.03); }
+.md-body tr:last-child td { border-bottom: none; }
+
+/* ---- footnotes (NEW) ---- */
+.footnotes { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 13.5px; color: var(--text-dim); }
+.footnotes ol { padding-left: 20px; margin: 0; }
+sup.fn { color: var(--accent); font-weight: 700; }
+
+/* ---- kbd (NEW) ---- */
+kbd {
+  font-family: var(--font-mono); font-size: 12px; background: var(--panel);
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px;
+}
+
+/* ---- diff card (NEW, diff2html) ---- */
+.diff-card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 0 0 14px; background: #fffdf8; }
+.diff-card-header { display: flex; align-items: center; padding: 7px 14px; background: var(--panel); border-bottom: 1px solid var(--border-soft); font-size: 12.5px; gap: 10px; }
+.d2h-wrapper { font-size: 12.5px; }
+
+/* ---- math ---- */
+.katex-display { margin: 14px 0; overflow-x: auto; padding: 4px 0; }
+.math-card { border: 1px dashed var(--border); border-radius: 10px; padding: 4px 16px; margin: 0 0 14px; background: var(--panel-solid); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1 class="page-title">Content Rendering — Proposed Upgrades</h1>
+  <p class="page-sub">Mock-up of every block type proposed for assistant messages. This is a static page using the real libraries; nothing here touches your running app. Items marked <span class="badge">New</span> need a small library/plugin; <span class="badge have">Have</span> means it already exists today.</p>
+
+  <!-- ================= CALLOUTS ================= -->
+  <div class="section-label">1 · Callouts / GitHub-style alerts <span class="badge">New · marked-alert</span></div>
+  <p class="note">Triggered by <code>&gt; [!NOTE]</code>, <code>[!TIP]</code>, <code>[!WARNING]</code>, <code>[!IMPORTANT]</code>, <code>[!CAUTION]</code> blockquotes — the same syntax GitHub uses, so models already produce it.</p>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <div class="callout note"><div class="callout-title">ℹ️ Note</div><div class="callout-body"><p>The orchestrator retries failed model calls twice with exponential backoff before surfacing an error.</p></div></div>
+    <div class="callout warning"><div class="callout-title">⚠️ Warning</div><div class="callout-body"><p>Restarting the stack invalidates all in-flight streaming responses.</p></div></div>
+    <div class="callout tip"><div class="callout-title">💡 Tip</div><div class="callout-body"><p>You can press <kbd>Cmd</kbd>+<kbd>Enter</kbd> to send while dictation is active.</p></div></div>
+  </div></div></div>
+
+  <!-- ================= ARCHITECTURE DIAGRAM ================= -->
+  <div class="section-label">2 · Architecture &amp; sequence diagrams <span class="badge have">Mermaid</span> + lightbox <span class="badge">New</span></div>
+  <p class="note">Mermaid already renders flowcharts. Proposal: add <code>architecture-beta</code> (Mermaid 11+ has it built-in, zero new deps), sequence diagrams, and an <b>Expand → fullscreen lightbox</b> so big diagrams don't get squeezed into the chat column.</p>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <div class="diagram-card">
+      <div class="diagram-card-header"><span class="diagram-label">System architecture</span>
+        <button class="diagram-expand-btn" onclick="openLB(this)">⛶ Expand</button></div>
+      <div class="diagram-scroll"><pre class="mermaid">
+flowchart LR
+  subgraph client [Browser]
+    UI[React UI]
+  end
+  subgraph server [FastAPI Backend :8000]
+    API[/API Router/]
+    ORCH[Model Orchestrator]
+  end
+  subgraph models [Local LLMs]
+    M1[llama.cpp]
+    M2[ollama]
+  end
+  UI -- SSE stream --> API
+  API --> ORCH
+  ORCH --> M1
+  ORCH --> M2
+  M1 -. tokens .-> ORCH
+  M2 -. tokens .-> ORCH
+      </pre></div>
+    </div>
+    <div class="diagram-card">
+      <div class="diagram-card-header"><span class="diagram-label">Sequence · streaming a response</span>
+        <button class="diagram-expand-btn" onclick="openLB(this)">⛶ Expand</button></div>
+      <div class="diagram-scroll"><pre class="mermaid">
+sequenceDiagram
+  participant U as User
+  participant UI as React UI
+  participant B as Backend
+  participant L as Local LLM
+  U->>UI: type prompt
+  UI->>B: POST /chat (SSE)
+  B->>L: forward request
+  L-->>B: token stream
+  B-->>UI: SSE deltas
+  UI-->>U: live markdown + thinking pill
+      </pre></div>
+    </div>
+  </div></div></div>
+
+  <!-- ================= CODE BLOCKS ================= -->
+  <div class="section-label">3 · Code blocks: filename header, line numbers, file tabs <span class="badge">New · small extension of code-card</span></div>
+  <p class="note">No new library — extends your existing <code>code-card</code>. Filename comes from <code>```py title=main.py</code> or a path-like first line; line numbers via CSS counters; multi-file tabs when consecutive blocks share a title prefix.</p>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <div class="code-card">
+      <div class="code-card-header">
+        <span class="code-file">📄 backend/orchestrator/stream.py</span>
+        <span class="code-lang">python</span>
+        <button class="copy-code-btn">Copy</button><button class="copy-code-btn">Download</button>
+      </div>
+      <pre><code><span class="code-line"><span class="ln">1</span>async def stream_tokens(self, prompt: str):</span><span class="code-line"><span class="ln">2</span><span class="hljs-keyword">async with</span> self.client.stream(prompt) <span class="hljs-keyword">as</span> stream:</span><span class="code-line"><span class="ln">3</span><span class="hljs-keyword">async for</span> chunk <span class="hljs-keyword">in</span> stream:</span><span class="code-line"><span class="ln">4</span><span class="hljs-keyword">await</span> self.push_event({<span class="hljs-string">"type"</span>: <span class="hljs-string">"delta"</span>, <span class="hljs-string">"text"</span>: chunk})</span><span class="code-line"><span class="ln">5</span><span class="hljs-keyword">await</span> self.push_event({<span class="hljs-string">"type"</span>: <span class="hljs-string">"done"</span>})</span></code></pre>
+    </div>
+    <div class="code-card">
+      <div class="code-tabs"><div class="code-tab active">ChatView.tsx</div><div class="code-tab">render.ts</div><div class="code-tab">MessageBubble.tsx</div></div>
+      <div class="code-card-header">
+        <span class="code-file">📄 frontend-react/src/components/ChatView.tsx</span>
+        <span class="code-lang">tsx</span>
+        <button class="copy-code-btn">Copy</button>
+      </div>
+      <pre><code><span class="code-line"><span class="ln">1</span><span class="hljs-keyword">const</span> [streaming, setStreaming] = useState(<span class="hljs-literal">false</span>);</span><span class="code-line"><span class="ln">2</span><span class="hljs-comment">// composer stays locked until the whole job finishes</span></span></code></pre>
+    </div>
+  </div></div></div>
+
+  <!-- ================= DIFFS ================= -->
+  <div class="section-label">4 · Diff view for code changes <span class="badge">New · diff2html</span></div>
+  <p class="note">When the model outputs a <code>```diff</code> block (very common for patch requests), render it as a proper unified diff with add/remove gutters instead of plain highlighted text.</p>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <div class="diff-card">
+      <div class="diff-card-header">📄 restart.sh · unified diff</div>
+      <div class="d2h-wrapper" id="diff-demo"></div>
+    </div>
+  </div></div></div>
+
+  <!-- ================= MATH ================= -->
+  <div class="section-label">5 · Math rendering <span class="badge">New · KaTeX</span></div>
+  <p class="note">Inline <code>$...$</code> and block <code>$$...$$</code> LaTeX. KaTeX is ~5× faster than MathJax and renders synchronously (important for streaming).</p>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <p>The attention complexity is <span class="inline-math">\(O(n^2 \cdot d)\)</span> where \(n\) is sequence length:</p>
+    <div class="math-card"><p>$$\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{QK^{\top}}{\sqrt{d_k}}\right)V$$</p></div>
+  </div></div></div>
+
+  <!-- ================= COLLAPSIBLE ================= -->
+  <div class="section-label">6 · Collapsible sections <span class="badge">New · native &lt;details&gt; + marked rule</span></div>
+  <p class="note">Long outputs (full file dumps, step-by-step logs) collapse into titled accordions so the chat stays scannable. Pure HTML — no library; just a markdown rule for <code>&lt;details&gt;</code> or a <code>:::note</code> container syntax.</p>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <details class="fold"><summary>Show full 240-line implementation</summary><div class="fold-body"><div class="md-body">
+      <p>…the whole file content lives in here, collapsed by default…</p>
+    </div></div></details>
+    <details class="fold"><summary>Step-by-step reasoning (12 steps)</summary><div class="fold-body"><div class="md-body">
+      <p>1. Parse the request… 2. Route to the fastest model…</p>
+    </div></div></details>
+  </div></div></div>
+
+  <!-- ================= TASK LISTS + TABLES + FOOTNOTES ================= -->
+  <div class="section-label">7 · Task lists, richer tables, footnotes, kbd <span class="badge">New · marked-gfm (task list already in marked) + small rules</span></div>
+  <div class="message"><div class="message-avatar">AI</div><div class="message-content"><div class="md-body">
+    <p><b>Migration checklist:</b></p>
+    <ul class="task-list">
+      <li><input type="checkbox" checked disabled> Restore live dictation</li>
+      <li><input type="checkbox" checked disabled> Thinking pill + composer lock</li>
+      <li><input type="checkbox" disabled> Markdown during streaming</li>
+    </ul>
+    <div class="table-wrap"><table>
+      <tr><th>Model</th><th>Context</th><th>Speed (tok/s)</th><th>Use case</th></tr>
+      <tr><td>llama-3.1-8b</td><td>128k</td><td>54</td><td>Fast drafting</td></tr>
+      <tr><td>qwen2.5-coder-14b</td><td>32k</td><td>31</td><td>Code tasks</td></tr>
+      <tr><td>mixtral-8x22b</td><td>64k</td><td>12</td><td>Deep reasoning</td></tr>
+    </table></div>
+    <p>Throughput depends on KV-cache pressure<sup class="fn">1</sup> and batch scheduling<sup class="fn">2</sup>. Press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to hard-refresh after deploys.</p>
+    <div class="footnotes"><ol>
+      <li id="fn1">KV cache grows quadratically with context length. <a href="#fn1">↩</a></li>
+      <li id="fn2">Continuous batching reorders requests for higher utilization. <a href="#fn2">↩</a></li>
+    </ol></div>
+  </div></div></div>
+
+</div>
+
+<!-- lightbox for diagrams -->
+<div class="lightbox" id="lightbox" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="lightbox-inner"><button class="lightbox-close" onclick="this.parentElement.parentElement.classList.remove('open')">✕</button><div id="lightbox-body"></div></div>
+</div>
+
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/+esm';
+mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose', fontFamily: 'Manrope, sans-serif', themeVariables: { primaryColor: '#f7ecdd', primaryBorderColor: '#b4552d', lineColor: '#b08a63' } });
+window.openLB = function (btn) {
+  const card = btn.closest('.diagram-card');
+  const svg = card.querySelector('svg');
+  const lb = document.getElementById('lightbox');
+  document.getElementById('lightbox-body').innerHTML = svg ? svg.outerHTML : card.querySelector('pre').textContent;
+  lb.classList.add('open');
+};
+</script>
+<script>
+window.addEventListener('load', () => {
+  hljs.highlightAll();
+  // diff2html demo content (loaded lazily via CDN script injected here)
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/diff2html@3.4.49/bundles/js/diff2html.min.js';
+  s.onload = () => {
+    const diff = [
+      '@@ -54,7 +54,9 @@ wait_for_port() {',
+      '-    lsof -ti tcp:$port >/dev/null 2>&1 || return',
+      '+    if ! lsof -ti tcp:$port -sTCP:LISTEN >/dev/null 2>&1; then',
+      '+        return 0',
+      '+    fi',
+      ' }'
+    ].join('\n');
+    document.getElementById('diff-demo').innerHTML =
+      Diff2Html.html(diff, { drawFileList: false, matching: 'lines', outputFormat: 'line-by-line' });
+  };
+  // KaTeX auto-render
+  const k = setInterval(() => {
+    if (window.renderMathInElement) {
+      clearInterval(k);
+      renderMathInElement(document.body, { delimiters: [
+        { left: '$$', right: '$$', display: true }, { left: '\\(', right: '\\)', display: false } ] });
+    }
+  }, 200);
+});
+</script>
+</body>
+</html>

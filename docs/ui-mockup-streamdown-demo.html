@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Streamdown Demo — Current marked pipeline vs Streamdown v2</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.13.0/styles/github-dark.min.css" />
+<link rel="stylesheet" href="https://esm.sh/streamdown@2.8.4/styles.css" />
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@19.3.1",
+    "react-dom": "https://esm.sh/react-dom@19.3.1",
+    "react-dom/client": "https://esm.sh/react-dom@19.3.1/client",
+    "streamdown": "https://esm.sh/streamdown@2.8.4?external=react,react-dom",
+    "@streamdown/code": "https://esm.sh/@streamdown/code@2.0.2?external=react,react-dom,streamdown",
+    "@streamdown/math": "https://esm.sh/@streamdown/math@1.1.0?external=react,react-dom,streamdown",
+    "@streamdown/mermaid": "https://esm.sh/@streamdown/mermaid@2.0.0?external=react,react-dom,streamdown",
+    "htm": "https://esm.sh/htm@3.1.1"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #faf6ef;
+    --border: #ddd2bf;
+    --border-soft: #ece4d5;
+    --text: #2e2a24;
+    --text-dim: #6f6657;
+    --text-faint: #a89a83;
+    --accent: #b4552d;
+    --background: #faf6ef;
+    --foreground: #2e2a24;
+    --card: #fffdf8;
+    --card-foreground: #2e2a24;
+    --muted: #f3ecdf;
+    --muted-foreground: #6f6657;
+    --border2: #ddd2bf;
+    --input: #ddd2bf;
+    --primary: #b4552d;
+    --primary-foreground: #fffdf8;
+    --radius: 0.75rem;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Iowan Old Style", "Palatino", Georgia, serif;
+    padding: 28px clamp(16px, 4vw, 48px) 80px;
+  }
+  header h1 { font-size: 26px; margin: 0 0 6px; }
+  header p.sub { color: var(--text-dim); margin: 0 0 18px; max-width: 860px; line-height: 1.5; }
+  .badge {
+    display: inline-block; font-family: ui-monospace, monospace; font-size: 11px;
+    background: var(--muted); border: 1px solid var(--border); color: var(--text-dim);
+    padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; letter-spacing: .04em;
+  }
+  .controls {
+    display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 16px; margin-bottom: 22px;
+  }
+  .controls button {
+    font-family: inherit; font-size: 14px; cursor: pointer;
+    background: var(--accent); color: #fffdf8; border: none; border-radius: 8px;
+    padding: 8px 18px;
+  }
+  .controls label { font-size: 13px; color: var(--text-dim); display: flex; gap: 6px; align-items: center; }
+  .controls select { font-family: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
+  #status { font-size: 13px; color: var(--text-faint); font-family: ui-monospace, monospace; margin-left: auto; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 1080px) { .panes { grid-template-columns: 1fr; } }
+  .pane {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; min-width: 0;
+  }
+  .pane-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border-bottom: 1px solid var(--border-soft);
+    font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: .03em;
+  }
+  .pane-head .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .pane-a .dot { background: #9a8f7c; }
+  .pane-b .dot { background: var(--accent); }
+  .pane-head .tag { margin-left: auto; color: var(--text-faint); }
+  .pane-body { padding: 18px 22px; font-size: 15px; line-height: 1.65; min-height: 420px; max-height: 78vh; overflow-y: auto; }
+  .pane-a .pane-body h1, .pane-a .pane-body h2 { font-size: 1.25em; margin: .9em 0 .4em; }
+  .pane-a .pane-body h1 { font-size: 1.45em; }
+  .pane-a .pane-body p { margin: .55em 0; }
+  .pane-a .pane-body pre { background: #0d1117; color: #e6edf3; padding: 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; }
+  .pane-a .pane-body code { font-family: ui-monospace, monospace; font-size: .9em; }
+  .pane-a .pane-body table { border-collapse: collapse; margin: .7em 0; font-size: 14px; }
+  .pane-a .pane-body th, .pane-a .pane-body td { border: 1px solid var(--border); padding: 6px 12px; }
+  .pane-a .pane-body blockquote { border-left: 3px solid var(--accent); margin: .7em 0; padding: 4px 14px; color: var(--text-dim); background: var(--muted); border-radius: 0 8px 8px 0; }
+  .pane-a .pane-body ul { padding-left: 1.3em; }
+  .caret { display: inline-block; width: 8px; height: 1.1em; background: var(--accent); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  details.raw { margin-top: 22px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px; }
+  details.raw summary { cursor: pointer; font-size: 14px; color: var(--text-dim); }
+  details.raw pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: var(--muted); border-radius: 8px; padding: 12px; max-height: 300px; overflow-y: auto; }
+  section.verdict { margin-top: 36px; }
+  section.verdict h2 { font-size: 20px; margin: 0 0 12px; }
+  table.compare { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--card); border: 1px solid var(--border); }
+  table.compare th, table.compare td { border-bottom: 1px solid var(--border-soft); padding: 10px 14px; text-align: left; vertical-align: top; }
+  table.compare th { background: var(--muted); font-weight: 600; }
+  table.compare tr:last-child td { border-bottom: none; }
+  .win { color: var(--accent); font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 18px; }
+  .vcard { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; font-size: 14px; line-height: 1.55; }
+  .vcard h3 { margin: 0 0 8px; font-size: 15px; }
+  .vcard ul { margin: 0; padding-left: 1.2em; }
+  #err { display: none; margin: 14px 0; padding: 12px 16px; border: 1px solid #c0392b; background: #fdeeec; color: #8e2b1e; border-radius: 10px; font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+
+<span class="badge">STANDALONE DEMO — nothing here touches your running app or server</span>
+<header>
+  <h1>Streamdown v2.8.4 vs. your current marked pipeline</h1>
+  <p class="sub">
+    Both panes below receive the <strong>exact same simulated token stream</strong> of a (deliberately tricky) AI response —
+    including an <em>unterminated code fence</em>, a <em>half-written table</em>, LaTeX math, and a mermaid diagram.
+    Left: your current stack (marked + highlight.js + DOMPurify, ~120&nbsp;ms throttle cadence). Right: Streamdown with the
+    <code>code</code>, <code>math</code>, and <code>mermaid</code> plugins. Watch the middle of the stream to see how each handles broken/partial markdown.
+  </p>
+</header>
+
+<div class="controls">
+  <button id="replay">&#9654; Replay stream</button>
+  <label>Speed
+    <select id="speed">
+      <option value="0.5">0.5&#215;</option>
+      <option value="1" selected>1&#215;</option>
+      <option value="2">2&#215;</option>
+      <option value="4">4&#215;</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="showraw" /> show raw tokens as they arrive</label>
+  <span id="status">idle</span>
+</div>
+
+<div id="err"></div>
+
+<div class="panes" id="panes-root"></div>
+</div>
+
+<details class="raw" id="rawwrap" hidden>
+  <summary>Raw markdown the "model" has emitted so far (what each renderer receives)</summary>
+  <pre id="raw"></pre>
+</details>
+
+<section class="verdict">
+  <h2>Side-by-side capability check</h2>
+  <table class="compare">
+    <tr><th style="width:26%">Capability</th><th style="width:37%">Current (marked stack)</th><th>Streamdown</th></tr>
+    <tr>
+      <td>Incomplete markdown mid-stream</td>
+      <td>Broken fences / half tables render raw or flicker; you patch around it with a 120ms throttle</td>
+      <td class="win">Built on remend — closes unterminated fences/tables automatically so every frame looks final</td>
+    </tr>
+    <tr>
+      <td>Streaming cursor</td>
+      <td>None (raw caret only if you add it)</td>
+      <td class="win">Native animated + isAnimating props (the Vercel AI Elements look)</td>
+    </tr>
+    <tr>
+      <td>Math (LaTeX)</td>
+      <td>Not supported — $$...$$ shows as raw text</td>
+      <td class="win">KaTeX via @streamdown/math, streaming-safe</td>
+    </tr>
+    <tr>
+      <td>Mermaid diagrams</td>
+      <td>Only rendered after the stream finishes (your current workaround)</td>
+      <td class="win">Renders as a code block with a one-click diagram button — works mid-stream</td>
+    </tr>
+    <tr>
+      <td>Code blocks</td>
+      <td>highlight.js theme + your custom code-card CSS</td>
+      <td class="win">Shiki (same engine as VS Code) + built-in copy / download buttons; themeable</td>
+    </tr>
+    <tr>
+      <td>Tables</td>
+      <td>Static zebra styling</td>
+      <td>Built-in copy / download (CSV/TSV) dropdowns</td>
+    </tr>
+    <tr>
+      <td>Sanitization</td>
+      <td>Your DOMPurify pass</td>
+      <td>Built-in rehype-harden (security-first by design)</td>
+    </tr>
+    <tr>
+      <td>Dependencies</td>
+      <td>marked + highlight.js + dompurify + mermaid (4 libs, you own the glue)</td>
+      <td>1 core package + optional plugins; the glue is theirs to maintain</td>
+    </tr>
+    <tr>
+      <td>Styling fit</td>
+      <td class="win">Your existing CSS — zero new tooling</td>
+      <td>Needs Tailwind utility classes + shadcn CSS tokens (the main integration cost — remapped to your paper palette in this demo)</td>
+    </tr>
+    <tr>
+      <td>Bundle weight</td>
+      <td class="win">marked + hljs are light</td>
+      <td>Heavier: shiki lazy-loads grammars (a few MB of chunks, cached after first use); mermaid moves into the plugin (v12, vs your v13)</td>
+    </tr>
+  </table>
+
+  <div class="cards">
+    <div class="vcard">
+      <h3>What integration would involve</h3>
+      <ul>
+        <li>npm i streamdown @streamdown/code @streamdown/math @streamdown/mermaid</li>
+        <li>Swap the assistant renderer in MessageBubble.tsx to &lt;Streamdown plugins={{code, math, mermaid}} isAnimating={streaming}&gt;</li>
+        <li>Delete the 120ms throttle, the manual mermaid-render-on-complete path, and the plain-text fallback for assistant messages</li>
+        <li>Keep marked for user messages (or render them plain — they're short)</li>
+        <li>Estimate: ~half a day including theming</li>
+      </ul>
+    </div>
+    <div class="vcard">
+      <h3>Honest costs</h3>
+      <ul>
+        <li>Your app has no Tailwind today — either adopt it (scoped config) or remap shadcn tokens like this demo does</li>
+        <li>Shiki adds real download weight on first load (lazy, but not free)</li>
+        <li>Streamdown's mermaid plugin pins mermaid 12; your diagram cards would move onto it</li>
+        <li>Your existing custom code-card / diagram-card chrome would be replaced by theirs (or re-implemented via the components override API)</li>
+      </ul>
+    </div>
+    <div class="vcard">
+      <h3>My take</h3>
+      <ul>
+        <li>If streaming cleanliness is your #1 pain (it is — you've hit it twice), Streamdown removes the whole class of "half-rendered markdown" bugs permanently</li>
+        <li>The library powering Vercel's AI Elements is current best-in-class for exactly this problem</li>
+        <li>Reasonable middle path: adopt Streamdown for assistant messages now; keep the earlier mockup's callouts/diff ideas as components overrides later</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- The simulated model output. Stored in a script tag so backticks need no escaping. -->
+<script type="text/markdown" id="demo-md">
+# Streaming Pipeline — Service Review
+
+Here's how the **ingest → queue → render** pipeline works end to end.
+
+## Request flow
+
+1. The client opens an SSE connection
+2. Tokens are buffered and pushed in chunks
+3. The UI re-renders per animation frame
+
+| Stage  | p95 latency | Backpressure |
+| ------ | ----------- | ------------ |
+| Ingest | 4 ms        | none         |
+| Queue  | 11 ms       | bounded      |
+| Render | 6 ms        | none         |
+
+## Tokenizer hot path
+
+```python
+def tokenize(batch: list[str]) -> Iterator[int]:
+    for text in batch:
+        yield from enc.encode_ordinary(text)
+    metrics.observe(count=len(batch))
+```
+
+The cost model is roughly:
+
+$$
+C_{total} = \sum_{i=1}^{n} \frac{t_i \cdot r_i}{b} + \epsilon
+$$
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Client] --> B[API Gateway]
+    B --> C[Orchestrator]
+    C --> D[(Cache)]
+    C --> E[Local LLM]
+    E --> C
+```
+
+## Checklist
+
+- [x] Fix the throttle regression
+- [x] Lock composer while streaming
+- [ ] Wire Streamdown into MessageBubble
+- [ ] Theme code blocks to the paper palette
+
+> **Note:** this quote block arrives last — by then every block above has been
+> through a partially-streamed state. Watch how each pane handled the
+> *unterminated fence* and the *half-written table* earlier in the stream.
+</script>
+
+<script type="module">
+window.addEventListener('error', (e) => {
+  const el = document.getElementById('err');
+  el.style.display = 'block';
+  el.textContent = 'Demo load error: ' + (e.message || e) + '\n(If this is a network error, the CDN modules failed to load — check internet connectivity.)';
+});
+
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { Streamdown } from 'streamdown';
+import { code } from '@streamdown/code';
+import { math } from '@streamdown/math';
+import { mermaid } from '@streamdown/mermaid';
+import htm from 'htm';
+import { marked } from 'https://esm.sh/marked@18.4.5';
+import DOMPurify from 'https://esm.sh/dompurify@3.5.3';
+
+const html = htm.bind(React.createElement);
+
+const FULL_TEXT = document.getElementById('demo-md').textContent.trim();
+const TOKENS = FULL_TEXT.match(/\S+\s*|\s+/g) || [FULL_TEXT];
+
+marked.setOptions({ gfm: true, breaks: true });
+
+const streamdownPlugins = { code, math, mermaid };
+
+function CurrentPane({ text, streaming }) {
+  let htmlOut;
+  try {
+    htmlOut = DOMPurify.sanitize(marked.parse(streaming ? text : FULL_TEXT));
+  } catch (err) {
+    htmlOut = (streaming ? text : FULL_TEXT).replace(/[&<>]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c];
+    });
+  }
+  return html`<div className="pane-body" dangerouslySetInnerHTML=${{ __html: htmlOut }}></div>`;
+}
+
+function App() {
+  const [n, setN] = React.useState(0);
+  const [running, setRunning] = React.useState(true);
+  const speedRef = React.useRef(1);
+  const nRef = React.useRef(0);
+
+  React.useEffect(() => {
+    document.getElementById('replay').addEventListener('click', () => {
+      nRef.current = 0;
+      setN(0);
+      setRunning(true);
+    });
+    document.getElementById('speed').addEventListener('change', (e) => {
+      speedRef.current = parseFloat(e.target.value);
+    });
+    document.getElementById('showraw').addEventListener('change', (e) => {
+      document.getElementById('rawwrap').hidden = !e.target.checked;
+    });
+  }, []);
+
+  React.useEffect(() => {
+    if (!running) return;
+    let cancelled = false;
+    let timer = null;
+    document.getElementById('status').textContent = 'streaming…';
+    const tick = () => {
+      if (cancelled) return;
+      nRef.current += Math.max(1, Math.round(3 * speedRef.current));
+      if (nRef.current >= TOKENS.length) {
+        setN(TOKENS.length);
+        setRunning(false);
+        document.getElementById('status').textContent = 'done';
+        renderMermaidLeft();
+        return;
+      }
+      setN(nRef.current);
+      timer = setTimeout(tick, 40 / speedRef.current);
+    };
+    timer = setTimeout(tick, 300);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [running]);
+
+  const text = TOKENS.slice(0, n).join('');
+  const streaming = running || n < TOKENS.length;
+
+  React.useEffect(() => {
+    document.getElementById('raw').textContent = text;
+  });
+
+  return html`
+    <div className="pane pane-a">
+      <div className="pane-head"><span className="dot"></span> CURRENT — marked + highlight.js + DOMPurify <span className="tag">throttled markdown</span></div>
+      <${CurrentPane} text=${text} streaming=${streaming} />
+    </div>
+    <div className="pane pane-b">
+      <div className="pane-head"><span className="dot"></span> STREAMDOWN — react 19, shiki, katex, mermaid plugins <span className="tag">remend + animated</span></div>
+      <div className="pane-body">
+        <${Streamdown}
+          animated=${true}
+          isAnimating=${streaming}
+          plugins=${streamdownPlugins}
+        >${text}<//>
+      </div>
+    </div>`;
+}
+
+async function renderMermaidLeft() {
+  try {
+    const mermaidLib = (await import('https://esm.sh/mermaid@13.0.0')).default;
+    mermaidLib.initialize({ startOnLoad: false, theme: 'neutral' });
+    const pane = document.querySelector('.pane-a .pane-body');
+    if (!pane) return;
+    const blocks = pane.querySelectorAll('pre code.language-mermaid');
+    for (const block of blocks) {
+      const pre = block.parentElement;
+      const div = document.createElement('div');
+      try {
+        const res = await mermaidLib.render('mmd-' + Math.random().toString(36).slice(2), block.textContent);
+        div.innerHTML = res.svg;
+      } catch (err) {
+        div.textContent = block.textContent;
+      }
+      pre.replaceWith(div);
+    }
+  } catch (err) { /* mermaid offline — leave as code block */ }
+}
+
+createRoot(document.getElementById('panes-root')).render(html`<${App} />`);
+</script>
+</body>
+</html>
