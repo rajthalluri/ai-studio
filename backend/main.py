@@ -102,6 +102,7 @@ class ChatRequest(BaseModel):
     stream: bool = True
     session_id: Optional[str] = None
     attachments: List[ChatAttachment] = []
+    images: List[str] = []  # base64 data-URL images pasted into the composer
 
 
 class SessionCreateRequest(BaseModel):
@@ -111,7 +112,8 @@ class SessionCreateRequest(BaseModel):
 
 
 class SessionPatchRequest(BaseModel):
-    title: str
+    title: Optional[str] = None
+    pinned: Optional[bool] = None
 
 
 class DocumentRequest(BaseModel):
@@ -200,13 +202,13 @@ async def chat_endpoint(request: ChatRequest):
     if request.stream:
         # Use streaming response
         return StreamingResponse(
-            stream_chat(messages, request.provider, request.model, request.session_id, request.attachments),
+            stream_chat(messages, request.provider, request.model, request.session_id, request.attachments, request.images),
             media_type="text/event-stream",
         )
     else:
         # Non-streaming response
         try:
-            result = await process_chat(messages, request.provider, request.model, request.session_id, request.attachments)
+            result = await process_chat(messages, request.provider, request.model, request.session_id, request.attachments, request.images)
             return {"response": result}
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
@@ -274,20 +276,41 @@ async def get_session(session_id: str):
 
 
 @app.patch("/api/sessions/{session_id}")
-async def rename_session(session_id: str, request: SessionPatchRequest):
-    """Rename a session."""
+async def patch_session(session_id: str, request: SessionPatchRequest):
+    """Rename a session and/or toggle its pinned state."""
     _require_db_available()
+    if request.title is None and request.pinned is None:
+        raise HTTPException(status_code=400, detail="Nothing to update")
     try:
-        updated = await asyncio.to_thread(
-            session_store.rename_session, session_id, request.title
-        )
+        if request.title is not None:
+            updated = await asyncio.to_thread(
+                session_store.rename_session, session_id, request.title
+            )
+        else:
+            updated = await asyncio.to_thread(
+                session_store.set_pinned, session_id, request.pinned
+            )
     except Exception as e:
-        logger.warning("rename_session failed: %s", e)
+        logger.warning("patch_session failed: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
     result = await asyncio.to_thread(session_store.get_session, session_id)
     return result["session"] if result else {"id": session_id, "title": request.title}
+
+
+@app.post("/api/sessions/{session_id}/fork")
+async def fork_session(session_id: str):
+    """Fork a session: copy its full context into a new session."""
+    _require_db_available()
+    try:
+        result = await asyncio.to_thread(session_store.fork_session, session_id)
+    except Exception as e:
+        logger.warning("fork_session failed: %s", e)
+        raise HTTPException(status_code=500, detail=str(e))
+    if result is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return result
 
 
 @app.delete("/api/sessions/{session_id}")
@@ -313,6 +336,7 @@ async def chat_complete(request: ChatRequest):
     try:
         result = ""
         error = None
+        messages = _with_images(messages, request.images)
         async for chunk in router.chat.chat_stream(messages, request.provider, request.model):
             if "text" in chunk:
                 result += chunk["text"]
@@ -758,14 +782,20 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
 # =============================================================================
 # Helper functions
 # =============================================================================
-async def _persist_last_user_message(session_id: Optional[str], messages: List[Dict[str, str]]) -> bool:
+async def _persist_last_user_message(
+    session_id: Optional[str],
+    messages: List[Dict[str, str]],
+    images: Optional[List[str]] = None,
+) -> bool:
     """
     Persist the last user message for a session, if needed.
 
     The frontend re-sends the full history on every request, so we only
     persist the newest user message when it differs from the last user
-    message already stored. Returns True when assistant output for this
-    request should be persisted to this session (session exists).
+    message already stored. Any data-URL images attached to that message
+    are stored alongside it in the messages.images JSONB column.
+    Returns True when assistant output for this request should be
+    persisted to this session (session exists).
     """
     if not session_id:
         return False
@@ -779,7 +809,13 @@ async def _persist_last_user_message(session_id: Optional[str], messages: List[D
         last_content = user_messages[-1].get("content", "")
         previous = await asyncio.to_thread(session_store.last_user_message, session_id)
         if previous != last_content:
-            await asyncio.to_thread(session_store.add_message, session_id, "user", last_content)
+            await asyncio.to_thread(
+                session_store.add_message,
+                session_id,
+                "user",
+                last_content,
+                images if images else None,
+            )
             await asyncio.to_thread(session_store.touch_session, session_id)
         return True
     except Exception as e:
@@ -810,6 +846,7 @@ async def stream_chat(
     model: str,
     session_id: Optional[str] = None,
     attachments: Optional[List[ChatAttachment]] = None,
+    images: Optional[List[str]] = None,
 ):
     """
     Stream chat responses as Server-Sent Events (SSE).
@@ -823,8 +860,9 @@ async def stream_chat(
     When session_id refers to an existing session, the last user message
     and the final assistant reply are persisted.
     """
-    persist = await _persist_last_user_message(session_id, messages)
+    persist = await _persist_last_user_message(session_id, messages, images)
 
+    messages = _with_images(messages, images)
     messages = await _with_attachment_context(messages, attachments)
 
     generator = router.chat.chat_stream(messages, provider, model)
@@ -853,6 +891,7 @@ async def process_chat(
     model: str,
     session_id: Optional[str] = None,
     attachments: Optional[List[ChatAttachment]] = None,
+    images: Optional[List[str]] = None,
 ) -> str:
     """
     Process a chat request without streaming.
@@ -860,8 +899,9 @@ async def process_chat(
     When session_id refers to an existing session, the last user message
     and the final assistant reply are persisted.
     """
-    persist = await _persist_last_user_message(session_id, messages)
+    persist = await _persist_last_user_message(session_id, messages, images)
 
+    messages = _with_images(messages, images)
     messages = await _with_attachment_context(messages, attachments)
 
     generator = router.chat.chat_stream(messages, provider, model)
@@ -878,6 +918,36 @@ async def process_chat(
         await _persist_assistant_message(session_id, full_response, error_text)
 
     return full_response
+
+
+def _with_images(
+    messages: List[Dict[str, str]],
+    images: Optional[List[str]],
+) -> List[Dict[str, Any]]:
+    """
+    Convert the last user message into OpenAI-style multimodal content so
+    vision-capable models can see pasted images. Earlier messages stay text.
+    """
+    if not images:
+        return messages
+    messages = list(messages)
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") != "user":
+            continue
+        content = messages[i].get("content", "")
+        parts: List[Dict[str, Any]] = []
+        if isinstance(content, str) and content.strip():
+            parts.append({"type": "text", "text": content})
+        elif isinstance(content, list):
+            parts.extend(content)
+        for image in images:
+            url = image if image.startswith("data:") else f"data:image/png;base64,{image}"
+            parts.append({"type": "image_url", "image_url": {"url": url}})
+        if not parts:
+            parts.append({"type": "text", "text": "Describe this image."})
+        messages[i] = {**messages[i], "content": parts}
+        break
+    return messages
 
 
 async def _with_attachment_context(

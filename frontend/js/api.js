@@ -18,13 +18,16 @@ const API = {
     /**
      * Send a chat message.
      */
-    async chat(messages, provider, model, stream = true, sessionId = null, attachments = null, signal = null) {
+    async chat(messages, provider, model, stream = true, sessionId = null, attachments = null, signal = null, images = null) {
         const body = { messages, provider, model, stream };
         if (sessionId) {
             body.session_id = sessionId;
         }
         if (attachments && attachments.length) {
             body.attachments = attachments;
+        }
+        if (images && images.length) {
+            body.images = images;
         }
         const response = await fetch('/api/chat', {
             method: 'POST',
@@ -170,6 +173,26 @@ const API = {
         return this._sessionRequest(`/api/sessions/${encodeURIComponent(sid)}`, {
             method: 'PATCH',
             body: JSON.stringify({ title }),
+        });
+    },
+
+    /**
+     * Pin or unpin a session.
+     */
+    pinSession(sid, pinned) {
+        return this._sessionRequest(`/api/sessions/${encodeURIComponent(sid)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ pinned }),
+        });
+    },
+
+    /**
+     * Fork a session: copy its full context into a new session.
+     * Returns { session, messages } for the new fork.
+     */
+    forkSession(sid) {
+        return this._sessionRequest(`/api/sessions/${encodeURIComponent(sid)}/fork`, {
+            method: 'POST',
         });
     },
 

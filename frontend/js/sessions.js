@@ -25,14 +25,9 @@ const SessionsView = {
         const newChatBtn = document.getElementById('new-chat-btn');
         if (newChatBtn) {
             newChatBtn.addEventListener('click', () => {
-                ChatView.newChat();
-                // A new chat should reveal the panel, not hide it
-                if (this.isMobile()) {
-                    this.open();
-                } else {
-                    this.showPanel();
-                    this.load();
-                }
+                // Always open a fresh chat in a new tab; never replace the
+                // current session in this tab.
+                window.open(window.location.href, '_blank', 'noopener');
             });
         }
 
@@ -136,10 +131,38 @@ const SessionsView = {
             return;
         }
 
+        const pinned = sessions.filter((s) => s.pinned);
+        const rest = sessions.filter((s) => !s.pinned);
+
         list.innerHTML = '';
-        sessions.forEach((session) => {
-            list.appendChild(this.renderItem(session));
-        });
+        if (pinned.length > 0) {
+            list.appendChild(this.renderSectionLabel('Pinned'));
+            pinned.forEach((session) => {
+                list.appendChild(this.renderItem(session));
+            });
+        }
+        if (rest.length > 0) {
+            if (pinned.length > 0) {
+                list.appendChild(this.renderSectionLabel('Sessions'));
+            }
+            rest.forEach((session) => {
+                list.appendChild(this.renderItem(session));
+            });
+        }
+
+        // Scroll the active session into view so it is easy to find
+        const activeEl = list.querySelector('.session-item.active');
+        if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+    },
+
+    /**
+     * Small group label used to separate pinned sessions from the rest.
+     */
+    renderSectionLabel(label) {
+        const el = document.createElement('div');
+        el.className = 'sessions-section-label';
+        el.textContent = label;
+        return el;
     },
 
     /**
@@ -148,6 +171,11 @@ const SessionsView = {
     renderItem(session) {
         const item = document.createElement('div');
         item.className = 'session-item';
+        if (session.pinned) item.classList.add('pinned');
+        if (typeof ChatView !== 'undefined' && ChatView.currentSessionId === session.id) {
+            item.classList.add('active');
+        }
+        item.dataset.sessionId = session.id;
 
         const timeAgo = this.relativeTime(session.updated_at || session.created_at);
         const count = session.message_count || 0;
@@ -162,6 +190,8 @@ const SessionsView = {
             </div>
             <div class="session-item-count">${count} message${count === 1 ? '' : 's'}</div>
             <div class="session-actions">
+                <button class="session-action-btn session-pin ${session.pinned ? 'active' : ''}" title="${session.pinned ? 'Unpin' : 'Pin to top'}">📌</button>
+                <button class="session-action-btn session-fork" title="Fork — copy context into a new session">⑂</button>
                 <button class="session-action-btn session-rename" title="Rename">✎</button>
                 <button class="session-action-btn session-delete" title="Delete">🗑</button>
             </div>
@@ -170,6 +200,28 @@ const SessionsView = {
         item.addEventListener('click', (e) => {
             if (e.target.closest('.session-action-btn')) return;
             this.resume(session.id);
+        });
+
+        item.querySelector('.session-pin').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+                await API.pinSession(session.id, !session.pinned);
+                this.load();
+            } catch (error) {
+                showToast(error.message || 'Failed to update pin', 'error');
+            }
+        });
+
+        item.querySelector('.session-fork').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+                const data = await API.forkSession(session.id);
+                if (this.isMobile()) this.close();
+                await ChatView.loadSession(data.session, data.messages || []);
+                this.load();
+            } catch (error) {
+                showToast(error.message || 'Failed to fork session', 'error');
+            }
         });
 
         item.querySelector('.session-rename').addEventListener('click', async (e) => {
@@ -181,6 +233,10 @@ const SessionsView = {
             try {
                 await API.renameSession(session.id, title);
                 this.load();
+                // Keep the browser tab title in sync if this is the open session
+                if (ChatView.currentSessionId === session.id) {
+                    ChatView.setPageTitle(title);
+                }
             } catch (error) {
                 showToast(error.message || 'Failed to rename session', 'error');
             }
@@ -211,8 +267,23 @@ const SessionsView = {
             const data = await API.getSession(sessionId);
             if (this.isMobile()) this.close();
             await ChatView.loadSession(data.session, data.messages || []);
+            this.setActive(sessionId);
         } catch (error) {
             showToast(error.message || 'Failed to load session', 'error');
+        }
+    },
+
+    /**
+     * Move the highlight (and scroll position) to a session in the list.
+     */
+    setActive(sessionId) {
+        const list = document.getElementById('sessions-list');
+        if (!list || !sessionId) return;
+        list.querySelectorAll('.session-item.active').forEach((el) => el.classList.remove('active'));
+        const target = list.querySelector(`.session-item[data-session-id="${sessionId}"]`);
+        if (target) {
+            target.classList.add('active');
+            target.scrollIntoView({ block: 'nearest' });
         }
     },
 

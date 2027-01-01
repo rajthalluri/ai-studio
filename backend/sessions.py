@@ -5,6 +5,7 @@ Async callers (main.py) should wrap these calls with asyncio.to_thread.
 """
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from typing import Any, Dict, List, Optional
@@ -15,7 +16,7 @@ import db
 
 logger = logging.getLogger(__name__)
 
-_SESSION_COLUMNS = "id, title, provider, model, created_at, updated_at"
+_SESSION_COLUMNS = "id, title, provider, model, pinned, created_at, updated_at"
 
 
 def _session_row_to_dict(row) -> Dict[str, Any]:
@@ -24,6 +25,7 @@ def _session_row_to_dict(row) -> Dict[str, Any]:
         "title": row["title"],
         "provider": row["provider"],
         "model": row["model"],
+        "pinned": bool(row["pinned"]),
         "created_at": row["created_at"].isoformat() if row["created_at"] else None,
         "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
     }
@@ -59,7 +61,7 @@ def list_sessions() -> Optional[List[Dict[str, Any]]]:
         with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
             cur.execute(
                 """
-                SELECT s.id, s.title, s.provider, s.model, s.created_at, s.updated_at,
+                SELECT s.id, s.title, s.provider, s.model, s.pinned, s.created_at, s.updated_at,
                        (SELECT count(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
                        COALESCE((
                            SELECT left(m.content, 80)
@@ -69,7 +71,7 @@ def list_sessions() -> Optional[List[Dict[str, Any]]]:
                            LIMIT 1
                        ), '') AS last_preview
                 FROM sessions s
-                ORDER BY s.updated_at DESC
+                ORDER BY s.pinned DESC, s.updated_at DESC
                 """
             )
             rows = cur.fetchall()
@@ -101,7 +103,7 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
             if session is None:
                 return None
             cur.execute(
-                "SELECT role, content, created_at FROM messages WHERE session_id = %s ORDER BY id",
+                "SELECT role, content, images, created_at FROM messages WHERE session_id = %s ORDER BY id",
                 (sid,),
             )
             message_rows = cur.fetchall()
@@ -111,6 +113,7 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
             {
                 "role": r["role"],
                 "content": r["content"],
+                "images": r["images"],
                 "created_at": r["created_at"].isoformat() if r["created_at"] else None,
             }
             for r in message_rows
@@ -138,6 +141,92 @@ def rename_session(session_id: str, title: str) -> bool:
     return bool(updated)
 
 
+def set_pinned(session_id: str, pinned: bool) -> bool:
+    """Pin or unpin a session. Returns True when a row was updated."""
+    pool = db._get_pool()
+    if pool is None:
+        return False
+    try:
+        sid = uuid.UUID(str(session_id))
+    except (ValueError, AttributeError, TypeError):
+        return False
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE sessions SET pinned = %s WHERE id = %s",
+                (bool(pinned), sid),
+            )
+            updated = cur.rowcount
+        conn.commit()
+    return bool(updated)
+
+
+def fork_session(session_id: str) -> Optional[Dict[str, Any]]:
+    """
+    Copy a session and its full message history into a new session.
+
+    Returns the same {session, messages} shape as get_session for the new
+    fork, or None when the source session does not exist.
+    """
+    pool = db._get_pool()
+    if pool is None:
+        return None
+    try:
+        sid = uuid.UUID(str(session_id))
+    except (ValueError, AttributeError, TypeError):
+        return None
+    with pool.connection() as conn:
+        with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            cur.execute(
+                f"SELECT {_SESSION_COLUMNS} FROM sessions WHERE id = %s",
+                (sid,),
+            )
+            source = cur.fetchone()
+            if source is None:
+                return None
+            cur.execute(
+                "SELECT role, content, images FROM messages WHERE session_id = %s ORDER BY id",
+                (sid,),
+            )
+            message_rows = cur.fetchall()
+            title = f"Copy of {source['title'] or 'New session'}"
+            cur.execute(
+                f"""
+                INSERT INTO sessions (title, provider, model)
+                VALUES (%s, %s, %s)
+                RETURNING {_SESSION_COLUMNS}
+                """,
+                (title, source["provider"] or "", source["model"] or ""),
+            )
+            fork = cur.fetchone()
+            if message_rows:
+                cur.executemany(
+                    "INSERT INTO messages (session_id, role, content, images) VALUES (%s, %s, %s, %s::jsonb)",
+                    [
+                        (
+                            fork["id"],
+                            r["role"],
+                            r["content"],
+                            json.dumps(r["images"]) if r["images"] else None,
+                        )
+                        for r in message_rows
+                    ],
+                )
+        conn.commit()
+    return {
+        "session": _session_row_to_dict(fork),
+        "messages": [
+            {
+                "role": r["role"],
+                "content": r["content"],
+                "images": r["images"],
+                "created_at": None,
+            }
+            for r in message_rows
+        ],
+    }
+
+
 def delete_session(session_id: str) -> bool:
     """Delete a session (messages cascade). Returns True when a row was removed."""
     pool = db._get_pool()
@@ -155,8 +244,13 @@ def delete_session(session_id: str) -> bool:
     return bool(deleted)
 
 
-def add_message(session_id: str, role: str, content: str) -> bool:
-    """Append a message to a session."""
+def add_message(session_id: str, role: str, content: str, images: Optional[List[str]] = None) -> bool:
+    """
+    Append a message to a session.
+
+    ``images`` is an optional list of base64 data-URL strings, stored as-is
+    in the messages.images JSONB column.
+    """
     pool = db._get_pool()
     if pool is None:
         return False
@@ -167,8 +261,8 @@ def add_message(session_id: str, role: str, content: str) -> bool:
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO messages (session_id, role, content) VALUES (%s, %s, %s)",
-                (sid, role, content),
+                "INSERT INTO messages (session_id, role, content, images) VALUES (%s, %s, %s, %s::jsonb)",
+                (sid, role, content, json.dumps(images) if images else None),
             )
         conn.commit()
     return True

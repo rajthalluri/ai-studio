@@ -2,8 +2,10 @@
  * Read-aloud playback for chat responses.
  *
  * Speaks assistant messages through the local oMLX Kokoro TTS endpoint
- * (POST /api/audio/speak) with full playback control: pause/resume, stop,
- * previous/next message, voice selection, and speech-rate control.
+ * (POST /api/audio/speak). Playback UI is a mini-player pill rendered
+ * inside the message being read (see ChatView.renderMessages):
+ * pause/resume, stop, previous/next, voice selection, and speech rate.
+ * Supports starting mid-message from a text selection offset.
  */
 const ReadAloud = {
     // Queue of assistant-message indices (into ChatView.messages)
@@ -11,6 +13,11 @@ const ReadAloud = {
     pos: -1,
     isActive: false,
     isPaused: false,
+    // Playback state for the mini-player label: 'loading' | 'playing' | 'paused'
+    state: 'loading',
+    // Character offset into the first message's speech text (for
+    // "read from here" on a text selection); 0 = start of the message
+    _startOffset: 0,
 
     // User preferences (persisted in localStorage)
     voices: [],
@@ -23,36 +30,14 @@ const ReadAloud = {
     _loadSeq: 0,
 
     /**
-     * Initialize the read-aloud bar and tool button.
+     * Initialize read-aloud preferences, voice catalog, and the
+     * voice/speed settings popover (anchored to the mini-player gear).
      */
     init() {
         this.voice = localStorage.getItem('ra_voice') || this.voice;
         const storedSpeed = parseFloat(localStorage.getItem('ra_speed'));
         if (storedSpeed >= 0.5 && storedSpeed <= 2) this.speed = storedSpeed;
         this.autoRead = localStorage.getItem('ra_auto') === '1';
-
-        const playPauseBtn = document.getElementById('ra-playpause');
-        if (playPauseBtn) playPauseBtn.addEventListener('click', () => this.togglePause());
-
-        const stopBtn = document.getElementById('ra-stop');
-        if (stopBtn) stopBtn.addEventListener('click', () => this.stop());
-
-        const prevBtn = document.getElementById('ra-prev');
-        if (prevBtn) prevBtn.addEventListener('click', () => this.step(-1));
-
-        const nextBtn = document.getElementById('ra-next');
-        if (nextBtn) nextBtn.addEventListener('click', () => this.step(1));
-
-        const closeBtn = document.getElementById('ra-close');
-        if (closeBtn) closeBtn.addEventListener('click', () => this.stop());
-
-        const settingsBtn = document.getElementById('ra-settings-btn');
-        if (settingsBtn) {
-            settingsBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.toggleSettings();
-            });
-        }
 
         const voiceSelect = document.getElementById('ra-voice');
         if (voiceSelect) {
@@ -89,15 +74,6 @@ const ReadAloud = {
                 this.toggleSettings(false);
             }
         });
-
-        // Global "read all responses" tool button in the composer
-        const toolBtn = document.getElementById('readaloud-tool-btn');
-        if (toolBtn) {
-            toolBtn.addEventListener('click', () => {
-                if (this.isActive) this.stop();
-                else this.readAll();
-            });
-        }
 
         this.loadVoices();
     },
@@ -162,6 +138,41 @@ const ReadAloud = {
         if (!pop) return;
         const open = typeof force === 'boolean' ? force : !pop.classList.contains('open');
         pop.classList.toggle('open', open);
+        if (open && this._settingsAnchor) {
+            this._positionSettingsPop();
+        }
+    },
+
+    /**
+     * Toggle the settings popover, anchored to the given element
+     * (the mini-player gear button).
+     */
+    toggleSettingsAt(anchorEl) {
+        this._settingsAnchor = anchorEl;
+        const pop = document.getElementById('ra-settings-pop');
+        if (pop && pop.classList.contains('open') && this._settingsAnchor === anchorEl) {
+            this.toggleSettings(false);
+            return;
+        }
+        this.toggleSettings(true);
+    },
+
+    /**
+     * Position the settings popover above (or below, if near the top)
+     * the anchor element.
+     */
+    _positionSettingsPop() {
+        const pop = document.getElementById('ra-settings-pop');
+        const anchor = this._settingsAnchor;
+        if (!pop || !anchor) return;
+        const rect = anchor.getBoundingClientRect();
+        const popRect = pop.getBoundingClientRect();
+        let left = rect.left + rect.width / 2 - popRect.width / 2;
+        left = Math.max(10, Math.min(left, window.innerWidth - popRect.width - 10));
+        let top = rect.top - popRect.height - 10;
+        if (top < 10) top = rect.bottom + 10;
+        pop.style.left = left + 'px';
+        pop.style.top = top + 'px';
     },
 
     /**
@@ -179,10 +190,23 @@ const ReadAloud = {
     // ------------------------------------------------------------------
 
     /**
-     * Speak a single assistant message.
+     * Speak a single assistant message from its beginning.
      */
     readMessage(index) {
-        this.start([index]);
+        this.start([index], 0);
+    },
+
+    /**
+     * Speak a message starting from a user text selection inside it.
+     * Reads from the selected passage through the end of the response.
+     */
+    readFromSelection(index, selectedText) {
+        const msg = ChatView.messages[index];
+        if (!msg || msg.role !== 'assistant') return;
+        const full = this._speechText(msg.content);
+        if (!full) return;
+        const offset = this._findSpeechOffset(full, selectedText);
+        this.start([index], offset);
     },
 
     /**
@@ -209,8 +233,10 @@ const ReadAloud = {
 
     /**
      * Start playback over the given message indices.
+     * `startOffset` is a character offset into the first message's
+     * speech text (used by "read from here" on a selection).
      */
-    start(indices) {
+    start(indices, startOffset = 0) {
         const playable = (indices || []).filter((i) => {
             const msg = ChatView.messages[i];
             return msg && msg.role === 'assistant' && this._speechText(msg.content);
@@ -227,8 +253,9 @@ const ReadAloud = {
         this.pos = 0;
         this.isActive = true;
         this.isPaused = false;
-        this._showBar(true);
-        this._updateToolButton();
+        this._startOffset = Math.max(0, Number(startOffset) || 0);
+        this.state = 'loading';
+        this._refreshUI();
         this._playCurrent();
     },
 
@@ -241,37 +268,38 @@ const ReadAloud = {
         if (this.audio && !this.audio.paused) {
             this.audio.pause();
             this.isPaused = true;
-            this._setStatus('Paused');
+            this.state = 'paused';
         } else if (this.audio && this.audio.paused) {
             this.audio.play();
             this.isPaused = false;
-            this._setStatus('Reading…');
+            this.state = 'playing';
         } else if (!this.isPaused) {
             // Segment still loading — discard the request and pause
             this._loadSeq++;
             this.isPaused = true;
-            this._setStatus('Paused');
+            this.state = 'paused';
         } else {
             // Paused while loading — resume playback
             this.isPaused = false;
+            this.state = 'loading';
             this._playCurrent();
         }
-        this._updatePlayPauseIcon();
+        this._refreshUI();
     },
 
     /**
-     * Stop playback entirely and hide the bar.
+     * Stop playback entirely and remove the mini-player.
      */
     stop() {
         this.isActive = false;
         this.isPaused = false;
         this.queue = [];
         this.pos = -1;
+        this._startOffset = 0;
         this._loadSeq++; // invalidate any in-flight speech request
         this.stopAudio();
         this._highlight(null);
-        this._showBar(false);
-        this._updateToolButton();
+        this._refreshUI();
     },
 
     /**
@@ -316,7 +344,10 @@ const ReadAloud = {
 
         const msgIndex = this.queue[this.pos];
         const msg = ChatView.messages[msgIndex];
-        const text = msg ? this._speechText(msg.content) : '';
+        let text = msg ? this._speechText(msg.content) : '';
+        if (text && this.pos === 0 && this._startOffset > 0) {
+            text = text.slice(this._startOffset);
+        }
         if (!text) {
             this.pos++;
             return this._playCurrent();
@@ -324,9 +355,8 @@ const ReadAloud = {
 
         const seq = ++this._loadSeq;
         this._highlight(msgIndex);
-        this._updateProgress();
-        this._setStatus('Generating speech…');
-        this._updatePlayPauseIcon();
+        this.state = 'loading';
+        this._refreshUI();
 
         try {
             const response = await fetch('/api/audio/speak', {
@@ -377,12 +407,12 @@ const ReadAloud = {
             this._playCurrent();
         });
 
-        this._setStatus('Reading…');
-        this._updatePlayPauseIcon();
+        this.state = 'playing';
+        this._refreshUI();
         audio.play().catch(() => {
             this.isPaused = true;
-            this._setStatus('Paused');
-            this._updatePlayPauseIcon();
+            this.state = 'paused';
+            this._refreshUI();
         });
     },
 
@@ -402,6 +432,34 @@ const ReadAloud = {
             URL.revokeObjectURL(this._objectUrl);
             this._objectUrl = null;
         }
+    },
+
+    /**
+     * Locate where a DOM selection starts inside the speech-friendly text
+     * of a message, so "read from here" can begin at the selected passage.
+     * Returns a character offset, or 0 when the selection can't be matched.
+     */
+    _findSpeechOffset(speechText, selectedText) {
+        const normalize = (s) => String(s).replace(/\s+/g, ' ').trim();
+        const sel = normalize(selectedText);
+        if (!sel) return 0;
+
+        // Exact (whitespace-normalized) match first
+        let idx = speechText.indexOf(sel);
+        if (idx !== -1) return idx;
+
+        // Selection may span formatting that collapsed differently —
+        // try its leading chunk, then its first few words
+        const head = sel.slice(0, 80);
+        idx = speechText.indexOf(head);
+        if (idx !== -1) return idx;
+
+        const words = sel.split(' ').filter(Boolean).slice(0, 6).join(' ');
+        if (words) {
+            idx = speechText.indexOf(words);
+            if (idx !== -1) return idx;
+        }
+        return 0;
     },
 
     /**
@@ -442,35 +500,14 @@ const ReadAloud = {
         }
     },
 
-    _showBar(visible) {
-        const bar = document.getElementById('readaloud-bar');
-        if (bar) bar.classList.toggle('visible', visible);
-    },
-
-    _setStatus(status) {
-        const el = document.getElementById('ra-status');
-        if (el) el.textContent = status;
-    },
-
-    _updateProgress() {
-        const el = document.getElementById('ra-progress');
-        if (!el) return;
-        el.textContent = this.queue.length
-            ? `Response ${this.pos + 1} of ${this.queue.length}`
-            : '';
-    },
-
-    _updatePlayPauseIcon() {
-        const btn = document.getElementById('ra-playpause');
-        if (!btn) return;
-        const paused = !this.audio || this.audio.paused || this.isPaused;
-        btn.innerHTML = paused ? ReadAloud.playIconSvg : ReadAloud.pauseIconSvg;
-        btn.title = paused ? 'Play / resume' : 'Pause';
-    },
-
-    _updateToolButton() {
-        const btn = document.getElementById('readaloud-tool-btn');
-        if (btn) btn.classList.toggle('active', this.isActive);
+    /**
+     * Re-render the message list so the mini-player reflects the current
+     * playback state. Skipped during streaming, where renderMessages is
+     * already called on its own timer and reads this state directly.
+     */
+    _refreshUI() {
+        if (typeof ChatView === 'undefined' || ChatView.isStreaming) return;
+        ChatView.renderMessages({ scrollToBottom: false });
     },
 
     playIconSvg: `

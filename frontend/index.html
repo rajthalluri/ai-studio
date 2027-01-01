@@ -6,7 +6,7 @@
     <title>AI Studio</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='7' fill='%23b4552d'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-style='italic' font-size='16' fill='%23faf6ef' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="/static/vendor/github.min.css?v=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=12">
+    <link rel="stylesheet" href="/static/css/style.css?v=26">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -64,7 +64,7 @@
 
         <!-- Chat (the only view) -->
         <main class="main-content">
-            <div class="chat-container">
+            <div class="chat-container hero-mode" id="chat-container">
                 <div id="chat-messages" class="chat-messages">
                     <div class="welcome-message">
                         <div class="welcome-icon">
@@ -115,13 +115,6 @@
                                     <path d="M19 15l.9 2.6L22.5 18l-2.6.9L19 21.5l-.9-2.6L15.5 18l2.6-.9z"/>
                                 </svg>
                             </button>
-                            <button class="tool-btn" id="readaloud-tool-btn" title="Read all AI responses aloud">
-                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-                                </svg>
-                            </button>
                         </div>
                         <textarea id="chat-input" placeholder="Message your local model..." rows="1"></textarea>
                         <button id="mic-btn" class="mic-btn" title="Dictate a voice message">
@@ -139,78 +132,10 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="composer-hint">Enter to send · Shift+Enter for a new line</p>
+                    <p class="composer-hint">Enter to send · Shift+Enter for a new line · Paste images for vision</p>
                 </div>
             </div>
 
-            <!-- Read-aloud player bar -->
-            <div id="readaloud-bar" class="readaloud-bar">
-                <div class="ra-controls">
-                    <button type="button" id="ra-prev" class="ra-btn" title="Previous response">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="19 20 9 12 19 4 19 20" fill="currentColor" stroke="none"/>
-                            <line x1="5" y1="19" x2="5" y2="5"/>
-                        </svg>
-                    </button>
-                    <button type="button" id="ra-playpause" class="ra-btn ra-btn-primary" title="Play / resume">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                            <polygon points="6 3 20 12 6 21 6 3"/>
-                        </svg>
-                    </button>
-                    <button type="button" id="ra-next" class="ra-btn" title="Next response">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/>
-                            <line x1="19" y1="5" x2="19" y2="19"/>
-                        </svg>
-                    </button>
-                    <button type="button" id="ra-stop" class="ra-btn" title="Stop">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                            <rect x="6" y="6" width="12" height="12" rx="2"/>
-                        </svg>
-                    </button>
-                </div>
-                <div class="ra-meta">
-                    <span class="ra-title">Read aloud</span>
-                    <span id="ra-status" class="ra-status">Ready</span>
-                    <span id="ra-progress" class="ra-progress"></span>
-                </div>
-                <div class="ra-settings-wrap">
-                    <button type="button" id="ra-settings-btn" class="ra-btn" title="Voice and speed settings">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="3"/>
-                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-                        </svg>
-                    </button>
-                    <div id="ra-settings-pop" class="ra-settings-pop">
-                        <label class="ra-field">
-                            <span>Voice</span>
-                            <select id="ra-voice"></select>
-                        </label>
-                        <label class="ra-field">
-                            <span>Speed</span>
-                            <select id="ra-speed">
-                                <option value="0.5">0.5×</option>
-                                <option value="0.75">0.75×</option>
-                                <option value="1" selected>1×</option>
-                                <option value="1.25">1.25×</option>
-                                <option value="1.5">1.5×</option>
-                                <option value="1.75">1.75×</option>
-                                <option value="2">2×</option>
-                            </select>
-                        </label>
-                        <label class="ra-field ra-check">
-                            <input type="checkbox" id="ra-autoread">
-                            <span>Auto-read new responses</span>
-                        </label>
-                    </div>
-                </div>
-                <button type="button" id="ra-close" class="ra-btn" title="Close player">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"/>
-                        <line x1="6" y1="6" x2="18" y2="18"/>
-                    </svg>
-                </button>
-            </div>
         </main>
         </div>
     </div>
@@ -391,6 +316,47 @@
     <!-- Sessions backdrop (mobile overlay only) -->
     <div id="sessions-backdrop" class="sessions-backdrop"></div>
 
+    <!-- Floating selection toolbar (appears when selecting text in a response) -->
+    <div id="selection-toolbar" class="sel-toolbar">
+        <button type="button" class="primary" data-sel-action="read" title="Read aloud from the selected passage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            Read from here
+        </button>
+        <button type="button" data-sel-action="ask" title="Quote this passage in the message box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Ask about this
+        </button>
+        <span class="sep"></span>
+        <button type="button" data-sel-action="copy" title="Copy the selected text">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+            Copy
+        </button>
+    </div>
+
+    <!-- Read-aloud voice/speed settings popover (anchored to the mini-player gear) -->
+    <div id="ra-settings-pop" class="ra-settings-pop">
+        <label class="ra-field">
+            <span>Voice</span>
+            <select id="ra-voice"></select>
+        </label>
+        <label class="ra-field">
+            <span>Speed</span>
+            <select id="ra-speed">
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="1.75">1.75×</option>
+                <option value="2">2×</option>
+            </select>
+        </label>
+        <label class="ra-field ra-check">
+            <input type="checkbox" id="ra-autoread">
+            <span>Auto-read new responses</span>
+        </label>
+    </div>
+
     <!-- Toast notifications -->
     <div id="toast-container" class="toast-container"></div>
 
@@ -401,15 +367,16 @@
     <script src="/static/vendor/mermaid.min.js?v=1"></script>
     <script src="/static/vendor/svg-pan-zoom.min.js?v=1"></script>
     <script src="/static/js/render.js?v=3"></script>
-    <script src="/static/js/api.js?v=11"></script>
+    <script src="/static/js/api.js?v=13"></script>
     <script src="/static/js/readaloud.js?v=1"></script>
-    <script src="/static/js/chat.js?v=11"></script>
+    <script src="/static/js/selection.js?v=2"></script>
+    <script src="/static/js/chat.js?v=15"></script>
     <script src="/static/js/vision.js?v=8"></script>
     <script src="/static/js/docs.js?v=9"></script>
     <script src="/static/js/voice.js?v=8"></script>
     <script src="/static/js/imagegen.js?v=8"></script>
     <script src="/static/js/settings.js?v=8"></script>
-    <script src="/static/js/sessions.js?v=9"></script>
+    <script src="/static/js/sessions.js?v=14"></script>
     <script src="/static/js/app.js?v=8"></script>
 </body>
 </html>

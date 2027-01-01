@@ -11,8 +11,10 @@ the local oMLX server), which the SDK picks up via CODEX_HOME.
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import queue
+import re
 import threading
 import time
 from pathlib import Path
@@ -37,6 +39,101 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _MAX_CONTEXT_MESSAGES = 12
 
 
+# Matches an OpenAI-style image data URL: data:image/<subtype>;base64,<data>
+_DATA_URL_RE = re.compile(r"^data:image/([a-z0-9.+-]+);base64,(.+)$", re.DOTALL | re.IGNORECASE)
+
+
+def _content_text(content: Any) -> str:
+    """
+    Flatten message content to plain text.
+
+    String content passes through. OpenAI-style multimodal lists are
+    reduced to their text parts (image parts are handled separately by
+    _materialize_message_images). Never raises.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "text":
+                parts.append(str(part.get("text", "")))
+            elif isinstance(part, str):
+                parts.append(part)
+        return "\n".join(p for p in parts if p.strip())
+    return str(content)
+
+
+def _content_image_urls(content: Any) -> List[str]:
+    """Extract image data-URLs from string or multimodal-list content."""
+    if not isinstance(content, list):
+        return []
+    urls = []
+    for part in content:
+        if isinstance(part, dict) and part.get("type") == "image_url":
+            url = (part.get("image_url") or {}).get("url", "")
+            if url:
+                urls.append(str(url))
+    return urls
+
+
+def _materialize_images(data_urls: List[str], cwd: str) -> List[str]:
+    """
+    Decode base64 data-URL images to files under <cwd>/.attachments/.
+
+    The Codex agent cannot receive data URLs directly, so images are
+    written to disk inside its working directory and the caller includes
+    the file paths in the prompt. Individual decode/write failures are
+    skipped, never raised.
+    """
+    paths: List[str] = []
+    for index, url in enumerate(data_urls):
+        match = _DATA_URL_RE.match(url.strip())
+        if not match:
+            continue
+        subtype = match.group(1).lower()
+        if subtype == "jpeg":
+            subtype = "jpg"
+        try:
+            data = base64.b64decode(match.group(2))
+            att_dir = Path(cwd) / ".attachments"
+            att_dir.mkdir(parents=True, exist_ok=True)
+            path = att_dir / f"image_{int(time.time() * 1000)}_{index}.{subtype}"
+            path.write_bytes(data)
+            paths.append(str(path))
+        except Exception:
+            continue
+    return paths
+
+
+def _materialize_message_images(messages: List[Dict[str, Any]], cwd: str) -> List[Dict[str, Any]]:
+    """
+    Replace multimodal list content with text plus a note listing the
+    on-disk paths of any decoded images, so the agent can open them.
+    Plain-string messages are returned unchanged.
+    """
+    output = []
+    changed = False
+    for msg in messages:
+        content = msg.get("content")
+        if not isinstance(content, list):
+            output.append(msg)
+            continue
+        changed = True
+        text = _content_text(content)
+        paths = _materialize_images(_content_image_urls(content), cwd)
+        if paths:
+            note = (
+                "[The user attached image file(s) to this message. They were "
+                "saved to disk for you to open and inspect: "
+                + ", ".join(paths)
+                + "]"
+            )
+            text = f"{text}\n\n{note}" if text.strip() else note
+        output.append({**msg, "content": text})
+    return output if changed else messages
+
+
 def _build_prompt(messages: List[Dict[str, str]]) -> str:
     """
     Format the conversation into a single agent prompt.
@@ -50,17 +147,17 @@ def _build_prompt(messages: List[Dict[str, str]]) -> str:
 
     last = messages[-1]
     if len(messages) == 1:
-        return str(last.get("content", ""))
+        return _content_text(last.get("content", ""))
 
     prior = messages[:-1][-_MAX_CONTEXT_MESSAGES:]
     lines = ["Conversation so far:"]
     for msg in prior:
         role = msg.get("role", "user")
         speaker = "Assistant" if role == "assistant" else "User"
-        lines.append(f"{speaker}: {msg.get('content', '')}")
+        lines.append(f"{speaker}: {_content_text(msg.get('content', ''))}")
     lines.append("")
     lines.append("Current user message:")
-    lines.append(str(last.get("content", "")))
+    lines.append(_content_text(last.get("content", "")))
     return "\n".join(lines)
 
 
@@ -174,7 +271,9 @@ async def codex_chat_stream(
     except ValueError:
         timeout = 300.0
 
-    prompt = _build_prompt(messages)
+    # Multimodal (list) content can't go to the SDK as data URLs: decode any
+    # images to files inside the agent cwd and reference them in the prompt.
+    prompt = _build_prompt(_materialize_message_images(messages, cwd))
     if not prompt.strip():
         yield {"error": "No message content to send to the Codex agent"}
         return

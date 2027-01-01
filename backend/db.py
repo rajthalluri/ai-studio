@@ -92,6 +92,7 @@ def init_schema() -> bool:
                         session_id uuid NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
                         role text NOT NULL CHECK (role IN ('user','assistant','system')),
                         content text NOT NULL DEFAULT '',
+                        images jsonb,
                         created_at timestamptz NOT NULL DEFAULT now()
                     )
                     """
@@ -101,6 +102,15 @@ def init_schema() -> bool:
                 )
                 cur.execute(
                     "CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at DESC)"
+                )
+                cur.execute(
+                    "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false"
+                )
+                cur.execute(
+                    "ALTER TABLE messages ADD COLUMN IF NOT EXISTS images jsonb"
+                )
+                cur.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_sessions_pinned ON sessions(pinned DESC, updated_at DESC)"
                 )
             conn.commit()
         db_available = True
