@@ -1,0 +1,41 @@
+# AI Studio - Requirements
+# Core web framework
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.12  # For file uploads
+
+# HTTP client for AI Service
+httpx==0.27.2
+
+# File processing
+pdfplumber==0.11.4  # PDF text extraction
+openpyxl==3.1.5      # Excel file handling
+Pillow==10.4.0       # Image manipulation
+pydub==0.25.1        # Audio manipulation
+
+# Audio capture for cross-platform support
+# Note: pyaudio requires portaudio system library
+# On macOS: brew install portaudio
+# On Linux: sudo apt-get install portaudio19-dev
+# On Windows: no extra dependencies needed
+pyaudio==0.2.14
+
+# TTS engine
+edge-tts==6.1.12
+
+# Local speech recognition
+# Note: vosk requires PyAudio system library
+vosk==0.3.45
+
+# REMINDER FOR CUDA/GPU USERS:
+# For fast whisper transcription (CUDA accelerated), install:
+# pip install -r requirements-gpu.txt
+
+# Local image generation
+# Note: "torch" with CUDA is much faster
+# GPU image generation requires additional settings
+diffusers==0.30.3
+transformers==4.45.1
+accelerate==0.34.2
+# Persistent chat sessions (PostgreSQL)
+psycopg[binary,pool]==3.3.11

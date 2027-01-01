@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Studio — High-Level Architecture</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --panel-2: #171d2b;
+    --border: #2a3346;
+    --text: #e6ebf4;
+    --muted: #8b96ab;
+    --accent: #6ea8fe;
+    --green: #63d3a6;
+    --amber: #f2c36b;
+    --violet: #b39ddb;
+    --rose: #f4979f;
+    --cyan: #67d4e0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 40px 24px 64px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 36px; }
+  header h1 { font-size: 26px; letter-spacing: 0.3px; }
+  header p { color: var(--muted); margin-top: 6px; font-size: 14px; }
+  .layer {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px 20px;
+  }
+  .layer-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .layer-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .boxes { display: grid; gap: 10px; }
+  .boxes.c2 { grid-template-columns: 1fr 1fr; }
+  .boxes.c3 { grid-template-columns: repeat(3, 1fr); }
+  .boxes.c4 { grid-template-columns: repeat(4, 1fr); }
+  .boxes.c8 { grid-template-columns: repeat(4, 1fr); }
+  .box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .box .name { font-size: 13.5px; font-weight: 600; }
+  .box .sub { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .box.wide { grid-column: 1 / -1; }
+  .box.b-accent { border-color: rgba(110,168,254,.55); }
+  .box.b-green  { border-color: rgba(99,211,166,.5); }
+  .box.b-amber  { border-color: rgba(242,195,107,.5); }
+  .box.b-violet { border-color: rgba(179,157,219,.5); }
+  .box.b-rose   { border-color: rgba(244,151,159,.5); }
+  .box.b-cyan   { border-color: rgba(103,212,224,.5); }
+  .flow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 0;
+  }
+  .flow .arrow {
+    width: 2px; height: 22px;
+    background: linear-gradient(var(--border), var(--accent));
+  }
+  .flow .head {
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid var(--accent);
+  }
+  .flow .label {
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg);
+    padding: 0 10px;
+    margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .side-note {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    align-items: center;
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .side-note .chip {
+    border: 1px dashed var(--border);
+    border-radius: 999px;
+    padding: 4px 12px;
+    background: var(--panel);
+  }
+  .grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+  footer {
+    margin-top: 28px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    .layer, .box { background: #fff; border-color: #bbb; }
+    .box .sub, .layer-title, header p, .flow .label, footer { color: #555; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI Studio</h1>
+    <p>High-level architecture · single machine · browser → FastAPI → local model servers</p>
+  </header>
+
+  <!-- FRONTEND -->
+  <div class="layer">
+    <div class="layer-title"><span class="dot" style="background:var(--accent)"></span> Frontend — static vanilla JS (frontend/)</div>
+    <div class="boxes c3">
+      <div class="box b-accent"><div class="name">Chat / Vision / Docs / ImageGen</div><div class="sub">feature views (js/chat.js, vision.js, docs.js, imagegen.js)</div></div>
+      <div class="box b-accent"><div class="name">Voice</div><div class="sub">record + playback (js/voice.js)</div></div>
+      <div class="box b-accent"><div class="name">Sessions / Settings</div><div class="sub">history drawer + provider/model config</div></div>
+      <div class="box wide"><div class="name">js/api.js — REST + WebSocket client</div><div class="sub">SSE streaming · markdown/code/mermaid rendering (marked, hljs, mermaid, DOMPurify)</div></div>
+    </div>
+  </div>
+
+  <div class="flow"><div class="arrow"></div><div class="head"></div><div class="label">HTTP / WebSocket — localhost:8000</div></div>
+
+  <!-- BACKEND -->
+  <div class="layer">
+    <div class="layer-title"><span class="dot" style="background:var(--green)"></span> FastAPI Backend — single process (backend/main.py)</div>
+    <div class="boxes">
+      <div class="box b-green wide"><div class="name">API Layer</div><div class="sub">REST endpoints · WebSocket · streaming responses · file uploads · CORS · serves the frontend at /static</div></div>
+    </div>
+    <div style="height:10px"></div>
+    <div class="boxes c2">
+      <div class="box b-green"><div class="name">TaskRouter</div><div class="sub">orchestrator/router.py — dispatches each request to the right capability</div></div>
+      <div class="box b-green"><div class="name">SessionManager</div><div class="sub">orchestrator/session.py — conversation state &amp; history</div></div>
+    </div>
+    <div style="height:10px"></div>
+    <div class="boxes c8">
+      <div class="box"><div class="name">Chat</div></div>
+      <div class="box b-violet"><div class="name">Codex Agent</div><div class="sub">openai-codex SDK</div></div>
+      <div class="box"><div class="name">Vision</div></div>
+      <div class="box"><div class="name">Image Gen</div></div>
+      <div class="box"><div class="name">PDF</div></div>
+      <div class="box"><div class="name">Excel</div></div>
+      <div class="box"><div class="name">TTS</div></div>
+      <div class="box"><div class="name">STT</div></div>
+    </div>
+    <div class="side-note">
+      <span class="chip">utils/ — streaming · audio · files</span>
+      <span class="chip">config.py — env-driven Settings &amp; ProviderConfig</span>
+    </div>
+  </div>
+
+  <div class="flow"><div class="arrow"></div><div class="head"></div><div class="label">capability → provider call</div></div>
+
+  <!-- PROVIDERS -->
+  <div class="layer">
+    <div class="layer-title"><span class="dot" style="background:var(--amber)"></span> Provider Registry — pluggable (backend/providers/)</div>
+    <div class="boxes c2">
+      <div class="box b-amber"><div class="name">ProviderRegistry</div><div class="sub">instantiation cache · model discovery per provider</div></div>
+      <div class="box b-amber"><div class="name">OpenAICompatProvider</div><div class="sub">one client for every OpenAI-compatible endpoint</div></div>
+    </div>
+  </div>
+
+  <div class="flow"><div class="arrow"></div><div class="head"></div><div class="label">OpenAI-compatible API (http)</div></div>
+
+  <!-- MODELS -->
+  <div class="layer">
+    <div class="layer-title"><span class="dot" style="background:var(--cyan)"></span> Local Model Servers — user-managed, on-device</div>
+    <div class="boxes c4">
+      <div class="box b-cyan"><div class="name">oMLX</div><div class="sub">default provider</div></div>
+      <div class="box b-cyan"><div class="name">LM Studio</div></div>
+      <div class="box b-cyan"><div class="name">Ollama</div></div>
+      <div class="box b-cyan"><div class="name">LocalAI</div></div>
+    </div>
+    <div class="side-note">
+      <span class="chip">Codex Agent bypasses the registry → openai-codex SDK → local oMLX via CODEX_HOME</span>
+    </div>
+  </div>
+
+  <div class="flow"><div class="arrow"></div><div class="head"></div><div class="label">session persistence</div></div>
+
+  <!-- STORAGE -->
+  <div class="layer">
+    <div class="layer-title"><span class="dot" style="background:var(--rose)"></span> Storage</div>
+    <div class="boxes c3">
+      <div class="box b-rose"><div class="name">PostgreSQL 16</div><div class="sub">docker-compose · psycopg3 pool · graceful fallback (503, never crashes)</div></div>
+      <div class="box b-rose"><div class="name">sessions.py / db.py</div><div class="sub">schema init + session store</div></div>
+      <div class="box b-rose"><div class="name">data/</div><div class="sub">uploads &amp; generated files on disk</div></div>
+    </div>
+  </div>
+
+  <footer>
+    Design decisions: provider-agnostic (OpenAI API everywhere) · single process, no queue (local single-user) ·
+    resilient DB · capability-per-module. Source of truth: this repo — see ARCHITECTURE.md for the Mermaid version.
+  </footer>
+</div>
+</body>
+</html>

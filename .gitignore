@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.env
+.venv
+
+# Virtual environment
+.venv/
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data
+data/
+uploads/
+outputs/
+*.db
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# Node (if frontend ever uses npm)
+node_modules/
+package-lock.json
+yarn.lock
+
+# Build
+dist/
+build/
+*.egg-info/
+# Stray artifacts
+~
+transcript.txt
+STATUS.md
