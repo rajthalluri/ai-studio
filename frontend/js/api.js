@@ -206,6 +206,17 @@ const API = {
     },
 
     /**
+     * Delete the ``count`` most recent messages of a session (used by
+     * Regenerate / Edit & resend so replaced turns aren't duplicated).
+     */
+    trimSessionMessages(sid, count) {
+        return this._sessionRequest(
+            `/api/sessions/${encodeURIComponent(sid)}/messages?count=${encodeURIComponent(count)}`,
+            { method: 'DELETE' }
+        );
+    },
+
+    /**
      * Upload a file.
      */
     async uploadFile(file, path) {

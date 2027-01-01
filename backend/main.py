@@ -327,6 +327,24 @@ async def delete_session(session_id: str):
     return {"status": "deleted"}
 
 
+@app.delete("/api/sessions/{session_id}/messages")
+async def trim_session_messages(session_id: str, count: int = 1):
+    """Delete the ``count`` most recent messages of a session.
+
+    Used by Regenerate / Edit & resend so a replaced turn is not kept
+    as a duplicate in the persisted history.
+    """
+    _require_db_available()
+    try:
+        deleted = await asyncio.to_thread(
+            session_store.trim_trailing_messages, session_id, count
+        )
+    except Exception as e:
+        logger.warning("trim_session_messages failed: %s", e)
+        raise HTTPException(status_code=500, detail=str(e))
+    return {"deleted": deleted}
+
+
 @app.post("/api/chat/complete")
 async def chat_complete(request: ChatRequest):
     """

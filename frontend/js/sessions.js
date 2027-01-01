@@ -31,11 +31,25 @@ const SessionsView = {
             });
         }
 
+        // Client-side title search
+        const searchInput = document.getElementById('sessions-search');
+        if (searchInput) {
+            searchInput.addEventListener('input', () => this._filter(searchInput.value));
+        }
+
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && this.isMobile() && panel.classList.contains('open')) {
-                this.close();
+            if (e.key === 'Escape') {
+                this.closeMenus();
+                if (this.isMobile() && panel.classList.contains('open')) {
+                    this.close();
+                }
             }
         });
+
+        // Clicking anywhere outside an open row menu closes it; scrolling
+        // would detach a fixed-position menu from its row, so close it too.
+        document.addEventListener('click', () => this.closeMenus());
+        document.addEventListener('scroll', () => this.closeMenus(), true);
 
         // The panel is visible by default on desktop — load sessions up front
         this.load();
@@ -141,18 +155,75 @@ const SessionsView = {
                 list.appendChild(this.renderItem(session));
             });
         }
-        if (rest.length > 0) {
-            if (pinned.length > 0) {
-                list.appendChild(this.renderSectionLabel('Sessions'));
-            }
-            rest.forEach((session) => {
-                list.appendChild(this.renderItem(session));
-            });
-        }
+
+        // Group unpinned sessions by recency: Today / Yesterday / This
+        // Week / Older, matching the rail design.
+        const groups = [
+            ['Today', []],
+            ['Yesterday', []],
+            ['This Week', []],
+            ['Older', []],
+        ];
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+        const weekAgo = startOfToday - 6 * 24 * 60 * 60 * 1000;
+        rest.forEach((session) => {
+            const ts = new Date(session.updated_at || session.created_at || 0).getTime();
+            if (ts >= startOfToday) groups[0][1].push(session);
+            else if (ts >= startOfYesterday) groups[1][1].push(session);
+            else if (ts >= weekAgo) groups[2][1].push(session);
+            else groups[3][1].push(session);
+        });
+        groups.forEach(([label, items]) => {
+            if (items.length === 0) return;
+            list.appendChild(this.renderSectionLabel(label));
+            items.forEach((session) => list.appendChild(this.renderItem(session)));
+        });
 
         // Scroll the active session into view so it is easy to find
         const activeEl = list.querySelector('.session-item.active');
         if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+
+        // Re-apply any active search filter to the freshly rendered list
+        const searchInput = document.getElementById('sessions-search');
+        this._filter(searchInput ? searchInput.value : '');
+    },
+
+    /**
+     * Show only sessions whose title matches the search text (case
+     * insensitive, empty query shows everything).
+     */
+    _filter(query) {
+        const list = document.getElementById('sessions-list');
+        if (!list) return;
+        const q = (query || '').trim().toLowerCase();
+        list.querySelectorAll('.session-item').forEach((item) => {
+            const title = (item.dataset.title || '').toLowerCase();
+            item.style.display = !q || title.includes(q) ? '' : 'none';
+        });
+        // Hide section labels whose section is now empty
+        list.querySelectorAll('.sessions-section-label').forEach((label) => {
+            let el = label.nextElementSibling;
+            let anyVisible = false;
+            while (el && !el.classList.contains('sessions-section-label')) {
+                if (el.classList.contains('session-item') && el.style.display !== 'none') {
+                    anyVisible = true;
+                    break;
+                }
+                el = el.nextElementSibling;
+            }
+            label.style.display = anyVisible ? '' : 'none';
+        });
+    },
+
+    /**
+     * Close any open session row menu.
+     */
+    closeMenus() {
+        document.querySelectorAll('.session-menu.open').forEach((menu) => {
+            menu.classList.remove('open');
+        });
     },
 
     /**
@@ -176,29 +247,50 @@ const SessionsView = {
             item.classList.add('active');
         }
         item.dataset.sessionId = session.id;
+        item.dataset.title = (session.title || 'New session').toLowerCase();
 
         const timeAgo = this.relativeTime(session.updated_at || session.created_at);
         const count = session.message_count || 0;
-        const model = session.model ? ChatView.escapeHtml(session.model) : 'default';
+
+        // Provider / model / message count stay available via the tooltip
+        // now that rows are a single line.
+        item.title = [session.provider || '?', session.model || 'default', `${count} message${count === 1 ? '' : 's'}`].join(' · ');
 
         item.innerHTML = `
             <div class="session-item-title">${ChatView.escapeHtml(session.title || 'New session')}</div>
-            <div class="session-item-meta">
-                <span class="provider-badge">${ChatView.escapeHtml(session.provider || '?')}</span>
-                <span class="session-model">${model}</span>
-                <span class="session-time">${timeAgo}</span>
-            </div>
-            <div class="session-item-count">${count} message${count === 1 ? '' : 's'}</div>
-            <div class="session-actions">
-                <button class="session-action-btn session-pin ${session.pinned ? 'active' : ''}" title="${session.pinned ? 'Unpin' : 'Pin to top'}">📌</button>
-                <button class="session-action-btn session-fork" title="Fork — copy context into a new session">⑂</button>
-                <button class="session-action-btn session-rename" title="Rename">✎</button>
-                <button class="session-action-btn session-delete" title="Delete">🗑</button>
+            <span class="session-item-time">${timeAgo}</span>
+            <button class="session-more-btn" title="Session options" aria-haspopup="true">⋯</button>
+            <div class="session-menu" role="menu">
+                <button class="session-menu-item session-pin" role="menuitem">${session.pinned ? '📌 Unpin' : '📌 Pin to top'}</button>
+                <button class="session-menu-item session-fork" role="menuitem">⑂ Fork session</button>
+                <button class="session-menu-item session-rename" role="menuitem">✎ Rename</button>
+                <button class="session-menu-item session-delete" role="menuitem">🗑 Delete</button>
             </div>
         `;
 
+        const moreBtn = item.querySelector('.session-more-btn');
+        const menu = item.querySelector('.session-menu');
+        moreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const wasOpen = menu.classList.contains('open');
+            this.closeMenus();
+            if (wasOpen) return;
+            // Fixed-position so the dropdown is never clipped by the list.
+            const rect = moreBtn.getBoundingClientRect();
+            menu.style.top = `${rect.bottom + 4}px`;
+            menu.style.right = `${window.innerWidth - rect.right}px`;
+            menu.style.visibility = 'hidden';
+            menu.classList.add('open');
+            const menuRect = menu.getBoundingClientRect();
+            if (menuRect.bottom > window.innerHeight - 8) {
+                menu.style.top = `${Math.max(8, rect.top - menuRect.height - 4)}px`;
+            }
+            menu.style.visibility = '';
+        });
+        menu.addEventListener('click', (e) => e.stopPropagation());
+
         item.addEventListener('click', (e) => {
-            if (e.target.closest('.session-action-btn')) return;
+            if (e.target.closest('.session-more-btn, .session-menu')) return;
             this.resume(session.id);
         });
 
@@ -295,13 +387,16 @@ const SessionsView = {
         const then = new Date(iso).getTime();
         if (isNaN(then)) return '';
         const seconds = Math.max(0, Math.floor((Date.now() - then) / 1000));
-        if (seconds < 60) return 'just now';
+        if (seconds < 60) return 'now';
         const minutes = Math.floor(seconds / 60);
-        if (minutes < 60) return `${minutes}m ago`;
+        if (minutes < 60) return `${minutes}m`;
         const hours = Math.floor(minutes / 60);
-        if (hours < 24) return `${hours}h ago`;
+        if (hours < 24) return `${hours}h`;
         const days = Math.floor(hours / 24);
-        return `${days}d ago`;
+        if (days < 7) return `${days}d`;
+        const weeks = Math.floor(days / 7);
+        if (weeks < 5) return `${weeks}w`;
+        return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     },
 };
 

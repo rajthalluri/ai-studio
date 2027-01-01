@@ -19,6 +19,9 @@ const ChatView = {
     _transcribeBusy: false,
     _micStream: null,
     isRecording: false,
+    _stickToBottom: true,
+    _slashOpen: false,
+    _slashIndex: 0,
 
     sendIconSvg: `
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -56,13 +59,18 @@ const ChatView = {
         const input = document.getElementById('chat-input');
         const sendBtn = document.getElementById('send-btn');
 
-        // Send on Enter (without Shift)
+        // Send on Enter (without Shift); the slash-command menu takes
+        // priority for arrows/Enter while it is open.
         input.addEventListener('keydown', (e) => {
+            if (this._slashOpen && this._slashKey(e)) return;
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 this.sendMessage();
             }
         });
+
+        // Slash-command menu ("/voice", "/image", "/doc", "/read")
+        this._initSlashMenu();
 
         // Auto-resize textarea
         input.addEventListener('input', () => {
@@ -94,11 +102,38 @@ const ChatView = {
             this.welcomeHtml = welcome.outerHTML;
         }
 
+        // Scroll tracking: remember whether the user is near the bottom so
+        // streaming updates never yank them away, and surface the
+        // "Jump to latest" pill when they scroll up.
+        if (container) {
+            container.addEventListener('scroll', () => this._handleScroll(container));
+        }
+        const jumpPill = document.getElementById('jump-pill');
+        if (jumpPill && container) {
+            jumpPill.addEventListener('click', () => {
+                this._stickToBottom = true;
+                container.scrollTop = container.scrollHeight;
+                jumpPill.classList.remove('show');
+            });
+        }
+
         // Message action buttons (copy / read aloud / export) and the
         // in-message mini-player (event delegation survives the frequent
         // re-renders during streaming)
         if (container) {
             container.addEventListener('click', (e) => {
+                // Turn actions on the latest assistant response:
+                // regenerate / edit & resend / branch
+                const turnBtn = e.target.closest('[data-turn-action]');
+                if (turnBtn) {
+                    e.stopPropagation();
+                    const action = turnBtn.dataset.turnAction;
+                    if (action === 'regenerate') this.regenerate();
+                    else if (action === 'edit-last') this.editLast();
+                    else if (action === 'branch') this.branchCurrent();
+                    return;
+                }
+
                 // Mini-player controls on the message being read
                 const playerBtn = e.target.closest('[data-player]');
                 if (playerBtn && typeof ReadAloud !== 'undefined') {
@@ -175,6 +210,9 @@ const ChatView = {
     newChat() {
         this.messages = [];
         this.currentSessionId = null;
+        this._stickToBottom = true;
+        const jumpPill = document.getElementById('jump-pill');
+        if (jumpPill) jumpPill.classList.remove('show');
         this.setPageTitle(null);
         this.updateHeroMode();
         if (typeof ReadAloud !== 'undefined') ReadAloud.stop();
@@ -526,6 +564,9 @@ const ChatView = {
         const provider = API.getProvider();
         const model = API.getModel();
 
+        // Live metrics strip while the response generates
+        if (typeof StatusBar !== 'undefined') StatusBar.start(provider, model);
+
         // Ensure a persistent session exists (chat still works statelessly if not)
         if (!this.currentSessionId) {
             try {
@@ -574,6 +615,7 @@ const ChatView = {
             this._abortController = null;
             this.setStreamingUI(false);
             this.hideTypingIndicator();
+            if (typeof StatusBar !== 'undefined') StatusBar.stop();
             // Final render so diagrams and formatting apply to the completed message
             this.renderMessages();
             // Auto-read the fresh response when the user enabled it
@@ -610,6 +652,7 @@ const ChatView = {
                         index = this.messages.length - 1;
                     }
                     full += data.text;
+                    if (typeof StatusBar !== 'undefined') StatusBar.addChars(data.text.length);
                     this.updateStreamingMessage(index, full);
                 }
             }
@@ -649,6 +692,7 @@ const ChatView = {
         const container = document.getElementById('chat-messages');
         const nearBottom =
             container.scrollHeight - container.scrollTop - container.clientHeight < 140;
+        this._stickToBottom = nearBottom;
 
         // Throttle re-renders so long streams stay smooth
         if (this._streamRenderTimer) return;
@@ -774,15 +818,17 @@ const ChatView = {
             `)
             .join('');
         const fileChips = this.attachments
-            .map((file, index) => `
+            .map((file, index) => {
+                const ext = this._fileExt(file.filename || file.path);
+                const size = file.size ? `<span class="chip-size">${this._formatSize(file.size)}</span>` : '';
+                return `
                 <span class="attachment-chip" title="${this.escapeHtml(file.filename)}">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-                    </svg>
-                    ${this.escapeHtml(file.filename)}
+                    <span class="chip-ext ext-${ext.cls}">${this.escapeHtml(ext.label)}</span>
+                    <span class="chip-name">${this.escapeHtml(file.filename)}</span>
+                    ${size}
                     <button type="button" class="attachment-remove" data-attachment-index="${index}" title="Remove">×</button>
-                </span>
-            `)
+                </span>`;
+            })
             .join('');
         container.innerHTML = imageChips + fileChips;
 
@@ -822,13 +868,14 @@ const ChatView = {
                     ReadAloud.isActive &&
                     ReadAloud.queue.length > 0 &&
                     ReadAloud.queue[ReadAloud.pos] === index;
+                const showTurnActions = isLast && !this.isStreaming;
                 return `
             <div class="message ${msg.role}" data-msg-index="${index}">
                 <div class="message-avatar">${this.aiAvatarSvg}</div>
                 <div class="message-content md-body" data-message-index="${index}">
                     ${Render.markdown(msg.content)}
                 </div>
-                ${isPlaying ? this.miniPlayerHtml() : this.pillRowHtml(index)}
+                ${isPlaying ? this.miniPlayerHtml() : this.pillRowHtml(index, showTurnActions)}
             </div>
                 `;
             }
@@ -844,7 +891,7 @@ const ChatView = {
                     <p>${this.escapeHtml(msg.content)}</p>
                     ${(msg.attachments && msg.attachments.length)
                         ? `<div class="message-attachments">${msg.attachments
-                            .map((a) => `<span class="attachment-chip sent">📎 ${this.escapeHtml(a.filename || a.path)}</span>`)
+                            .map((a) => this.attachmentChipHtml(a, true))
                             .join('')}</div>`
                         : ''}
                 </div>
@@ -858,18 +905,46 @@ const ChatView = {
         // so in-flight mermaid source never gets rendered as a broken chart)
         Render.enhance(container, { allowDiagrams: !this.isStreaming });
 
-        if (scrollToBottom) {
+        if (scrollToBottom && this._stickToBottom !== false) {
             container.scrollTop = container.scrollHeight;
+            const jump = document.getElementById('jump-pill');
+            if (jump) jump.classList.remove('show');
         }
     },
 
     /**
      * The compact action pill row under an assistant response:
+     * Regenerate · Edit & resend · Branch (latest turn only) followed by
      * Copy · Read aloud · Export (PDF dropdown).
      */
-    pillRowHtml(index) {
+    pillRowHtml(index, showTurnActions = false) {
+        const turnActions = showTurnActions ? `
+                    <button type="button" class="msg-action-btn" data-turn-action="regenerate" title="Regenerate this response">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="23 4 23 10 17 10"/>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                        </svg>
+                        Regenerate
+                    </button>
+                    <button type="button" class="msg-action-btn" data-turn-action="edit-last" title="Edit your last message and resend">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                        </svg>
+                        Edit &amp; resend
+                    </button>
+                    <button type="button" class="msg-action-btn" data-turn-action="branch" title="Fork this conversation into a new session">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="6" y1="3" x2="6" y2="15"/>
+                            <circle cx="18" cy="6" r="3"/>
+                            <circle cx="6" cy="18" r="3"/>
+                            <path d="M18 9a9 9 0 0 1-9 9"/>
+                        </svg>
+                        Branch
+                    </button>` : '';
         return `
                 <div class="msg-actions">
+                    ${turnActions}
                     <button type="button" class="msg-action-btn" data-copy data-index="${index}" title="Copy this response">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="9" y="9" width="12" height="12" rx="2"/>
@@ -1143,6 +1218,286 @@ const ChatView = {
     _isAbortError(error) {
         return (error && error.name === 'AbortError') ||
             (this._abortController && this._abortController.signal.aborted);
+    },
+
+    /**
+     * Track whether the user is reading near the bottom of the chat;
+     * when they scroll up, surface the "Jump to latest" pill and stop
+     * auto-following the stream.
+     */
+    _handleScroll(container) {
+        const nearBottom =
+            container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+        this._stickToBottom = nearBottom;
+        const jump = document.getElementById('jump-pill');
+        if (jump) {
+            jump.classList.toggle('show', !nearBottom && this.messages.length > 0);
+        }
+    },
+
+    /**
+     * Wire the slash-command menu that pops up above the composer when
+     * the message starts with "/".
+     */
+    _initSlashMenu() {
+        const menu = document.getElementById('slash-menu');
+        const input = document.getElementById('chat-input');
+        if (!menu || !input) return;
+        menu.querySelectorAll('.slash-item').forEach((el) => {
+            el.addEventListener('click', () => this._runSlash(el.dataset.cmd));
+        });
+        input.addEventListener('input', () => this._refreshSlashMenu());
+        input.addEventListener('blur', () => setTimeout(() => this._closeSlashMenu(), 150));
+    },
+
+    _refreshSlashMenu() {
+        const menu = document.getElementById('slash-menu');
+        const input = document.getElementById('chat-input');
+        if (!menu || !input) return;
+        const value = input.value.trim().toLowerCase();
+        const active = value.startsWith('/') && !value.includes(' ');
+        let any = false;
+        menu.querySelectorAll('.slash-item').forEach((el) => {
+            const show = active && el.dataset.cmd.startsWith(value);
+            el.style.display = show ? '' : 'none';
+            if (show) any = true;
+        });
+        menu.classList.toggle('open', any);
+        this._slashOpen = any;
+        if (any) {
+            this._slashIndex = 0;
+            this._slashHighlight();
+        }
+    },
+
+    _closeSlashMenu() {
+        const menu = document.getElementById('slash-menu');
+        if (menu) menu.classList.remove('open');
+        this._slashOpen = false;
+    },
+
+    /**
+     * Handle arrow/Enter/Escape while the slash menu is open.
+     * Returns true when the key was consumed.
+     */
+    _slashKey(e) {
+        const menu = document.getElementById('slash-menu');
+        if (!menu || !menu.classList.contains('open')) {
+            this._slashOpen = false;
+            return false;
+        }
+        const items = Array.from(menu.querySelectorAll('.slash-item'))
+            .filter((el) => el.style.display !== 'none');
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            this._slashIndex = Math.min(items.length - 1, this._slashIndex + 1);
+            this._slashHighlight();
+            return true;
+        }
+        if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            this._slashIndex = Math.max(0, this._slashIndex - 1);
+            this._slashHighlight();
+            return true;
+        }
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (items[this._slashIndex]) this._runSlash(items[this._slashIndex].dataset.cmd);
+            return true;
+        }
+        if (e.key === 'Escape') {
+            this._closeSlashMenu();
+            return true;
+        }
+        return false;
+    },
+
+    _slashHighlight() {
+        const menu = document.getElementById('slash-menu');
+        if (!menu) return;
+        const items = Array.from(menu.querySelectorAll('.slash-item'))
+            .filter((el) => el.style.display !== 'none');
+        items.forEach((el, i) => el.classList.toggle('sel', i === this._slashIndex));
+    },
+
+    /**
+     * Execute a slash command: clear the composer and trigger the
+     * matching existing tool/action.
+     */
+    _runSlash(cmd) {
+        this._closeSlashMenu();
+        const input = document.getElementById('chat-input');
+        if (input) {
+            input.value = '';
+            input.style.height = 'auto';
+        }
+        if (cmd === '/voice') {
+            const mic = document.getElementById('mic-btn');
+            if (mic) mic.click();
+        } else if (cmd === '/image') {
+            window.openModal('vision-modal');
+        } else if (cmd === '/doc') {
+            window.openModal('docs-modal');
+        } else if (cmd === '/read') {
+            if (window.CommandPalette) CommandPalette._toggleAutoRead();
+        }
+    },
+
+    /**
+     * Regenerate the latest response: drop the trailing assistant +
+     * user turn (in the UI and in the persisted session), then resend
+     * the user message with its original attachments.
+     */
+    async regenerate() {
+        if (this.isStreaming) return;
+        const removed = this._popTrailingTurn();
+        if (!removed) return;
+        await this._trimPersisted(removed.count);
+        this._restoreComposer(removed.userMessage);
+        this.renderMessages();
+        this.sendMessage();
+    },
+
+    /**
+     * Put the last user message back into the composer (with its
+     * attachments) so it can be edited and resent.
+     */
+    editLast() {
+        if (this.isStreaming) return;
+        const removed = this._popTrailingTurn();
+        if (!removed) return;
+        this._trimPersisted(removed.count);
+        this._restoreComposer(removed.userMessage);
+        this.renderMessages();
+        const input = document.getElementById('chat-input');
+        if (input) input.focus();
+    },
+
+    /**
+     * Fork the current session so the conversation can continue in a
+     * separate copy.
+     */
+    async branchCurrent() {
+        if (this.isStreaming) return;
+        if (!this.currentSessionId) {
+            if (typeof showToast === 'function') {
+                showToast('Send a message first — branching needs a saved session', 'info');
+            }
+            return;
+        }
+        try {
+            const data = await API.forkSession(this.currentSessionId);
+            await this.loadSession(data.session, data.messages || []);
+            if (typeof SessionsView !== 'undefined') SessionsView.load();
+            if (typeof showToast === 'function') showToast('Branched into a new session', 'success');
+        } catch (error) {
+            if (typeof showToast === 'function') {
+                showToast(error.message || 'Failed to branch session', 'error');
+            }
+        }
+    },
+
+    /**
+     * Remove the trailing assistant messages and the user message that
+     * triggered them. Returns null when there is nothing to remove.
+     */
+    _popTrailingTurn() {
+        const popped = [];
+        while (this.messages.length && this.messages[this.messages.length - 1].role === 'assistant') {
+            popped.push(this.messages.pop());
+        }
+        if (!this.messages.length || this.messages[this.messages.length - 1].role !== 'user') {
+            // Nothing sensible to resend — put what was popped back
+            while (popped.length) this.messages.push(popped.pop());
+            return null;
+        }
+        const userMessage = this.messages.pop();
+        return { count: popped.length + 1, userMessage };
+    },
+
+    /**
+     * Mirror a client-side message removal in the persisted session so
+     * Regenerate / Edit & resend do not leave duplicates behind.
+     */
+    async _trimPersisted(count) {
+        if (!this.currentSessionId || !count) return;
+        try {
+            await API.trimSessionMessages(this.currentSessionId, count);
+        } catch (error) {
+            if (typeof showToast === 'function') {
+                showToast('Saved history could not be updated: ' + this.stringifyError(error.message || error), 'error');
+            }
+        }
+    },
+
+    /**
+     * Restore a removed user message's text and attachments into the
+     * composer so it can be resent.
+     */
+    _restoreComposer(message) {
+        const input = document.getElementById('chat-input');
+        if (!input) return;
+        this.attachments = (message.attachments || []).slice();
+        this.pendingImages = (message.images || []).map((image) => ({
+            dataUrl: image.dataUrl,
+            name: image.name,
+        }));
+        this.renderAttachments();
+        input.value = message.content || '';
+        input.dispatchEvent(new Event('input'));
+        input.style.height = 'auto';
+        input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+    },
+
+    /**
+     * Attachment chip markup with a colored file-type badge and size.
+     */
+    attachmentChipHtml(attachment, sent) {
+        const name = attachment.filename || attachment.path || 'attachment';
+        const ext = this._fileExt(name);
+        const size = attachment.size ? `<span class="chip-size">${this._formatSize(attachment.size)}</span>` : '';
+        return `
+            <span class="attachment-chip${sent ? ' sent' : ''}" title="${this.escapeHtml(name)}">
+                <span class="chip-ext ext-${ext.cls}">${this.escapeHtml(ext.label)}</span>
+                <span class="chip-name">${this.escapeHtml(name)}</span>
+                ${size}
+            </span>`;
+    },
+
+    /**
+     * Map a filename to a short badge label + color class.
+     */
+    _fileExt(name) {
+        const raw = (String(name).split('.').pop() || '').toLowerCase();
+        const map = {
+            pdf: ['PDF', 'pdf'],
+            png: ['PNG', 'img'], jpg: ['JPG', 'img'], jpeg: ['JPG', 'img'],
+            gif: ['GIF', 'img'], webp: ['WEBP', 'img'], svg: ['SVG', 'img'],
+            csv: ['CSV', 'sheet'], xls: ['XLS', 'sheet'], xlsx: ['XLSX', 'sheet'],
+            doc: ['DOC', 'doc'], docx: ['DOCX', 'doc'],
+            ppt: ['PPT', 'slide'], pptx: ['PPTX', 'slide'],
+            txt: ['TXT', 'txt'], md: ['MD', 'txt'],
+        };
+        const hit = map[raw];
+        return hit
+            ? { label: hit[0], cls: hit[1] }
+            : { label: (raw || 'file').toUpperCase().slice(0, 4), cls: 'file' };
+    },
+
+    /**
+     * Human-readable byte size.
+     */
+    _formatSize(bytes) {
+        const n = Number(bytes);
+        if (!isFinite(n) || n <= 0) return '';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        let i = 0;
+        let v = n;
+        while (v >= 1024 && i < units.length - 1) {
+            v /= 1024;
+            i += 1;
+        }
+        return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
     },
 
     /**

@@ -172,6 +172,7 @@ const DocsView = {
                 ChatView.attachFile({
                     path: attachBtn.dataset.path,
                     filename: attachBtn.dataset.filename,
+                    size: data.size || 0,
                 });
                 const modal = document.getElementById('docs-modal');
                 if (modal) modal.classList.remove('active');

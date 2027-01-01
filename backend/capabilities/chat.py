@@ -6,7 +6,11 @@ Handles streaming chat completion for text-only conversations.
 from __future__ import annotations
 
 import json
+import os
+import tomllib
 from typing import Any, AsyncIterator, Dict, List, Optional
+
+import httpx
 
 from config import get_settings
 from providers.registry import get_registry
@@ -149,8 +153,13 @@ class ChatCapability:
     async def list_models(self, provider: str = "lmstudio") -> List[Dict[str, Any]]:
         """List available models for a provider."""
         if provider == "codex":
-            # The Codex agent uses whatever model ~/.codex/config.toml +
-            # ORCH_DEFAULT_MODEL resolve to; report the default as available.
+            # The Codex agent talks to whatever provider ~/.codex/config.toml
+            # resolves (ORCH_CODEX_PROVIDER, default "local"). Query that
+            # server's /models endpoint directly so the UI shows the real
+            # list; fall back to the configured default if unreachable.
+            models = await self._list_codex_models()
+            if models:
+                return models
             return [
                 {
                     "id": self.settings.default_model,
@@ -163,4 +172,37 @@ class ChatCapability:
             provider_instance = self.registry.get_provider(provider)
             return await provider_instance.list_models()
         except Exception as e:
+            return []
+
+    async def _list_codex_models(self) -> List[Dict[str, Any]]:
+        """Fetch the model list from the server the Codex agent is configured to use."""
+        provider_name = os.environ.get("ORCH_CODEX_PROVIDER", "local")
+        base_url = None
+        config_path = os.path.expanduser("~/.codex/config.toml")
+        try:
+            with open(config_path, "rb") as f:
+                config = tomllib.load(f)
+            provider_cfg = config.get("model_providers", {}).get(provider_name, {})
+            base_url = provider_cfg.get("base_url")
+        except (OSError, tomllib.TOMLDecodeError):
+            return []
+        if not base_url:
+            return []
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(10.0, connect=5.0)
+            ) as client:
+                resp = await client.get(f"{base_url.rstrip('/')}/models")
+                resp.raise_for_status()
+                data = resp.json()
+            return [
+                {
+                    "id": m.get("id", "unknown"),
+                    "object": m.get("object", "model"),
+                    "created": m.get("created", 0),
+                    "owned_by": m.get("owned_by", "codex-agent"),
+                }
+                for m in data.get("data", [])
+            ]
+        except Exception:
             return []

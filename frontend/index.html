@@ -6,7 +6,7 @@
     <title>AI Studio</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='7' fill='%23b4552d'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-style='italic' font-size='16' fill='%23faf6ef' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="/static/vendor/github.min.css?v=1">
-    <link rel="stylesheet" href="/static/css/style.css?v=26">
+    <link rel="stylesheet" href="/static/css/style.css?v=29">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -24,6 +24,13 @@
                 </button>
             </div>
             <button id="new-chat-btn" class="primary-btn new-chat-btn">+ New chat</button>
+            <div class="sessions-search">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input type="text" id="sessions-search" placeholder="Search sessions…" autocomplete="off">
+            </div>
             <div id="sessions-list" class="sessions-list"></div>
         </aside>
         <div class="app-main-column">
@@ -39,19 +46,54 @@
                     <span>AI <em>Studio</em></span>
                 </div>
                 <div class="topbar-controls">
-                    <div class="select-wrap" title="Provider">
+                    <!-- Real provider/model state lives here; the health pill
+                         below is the visible control that drives it. -->
+                    <div class="hidden-selects" aria-hidden="true">
                         <select id="provider-select">
                             <option value="codex" selected>Codex Agent</option>
                             <option value="omlx">oMLX</option>
                             <option value="lmstudio">LM Studio</option>
                             <option value="ollama">Ollama</option>
                         </select>
-                    </div>
-                    <div class="select-wrap model-wrap" title="Model">
                         <select id="model-select">
                             <option value="">Loading models...</option>
                         </select>
                     </div>
+                    <div class="pill-wrap">
+                        <button type="button" id="model-pill" class="model-pill" aria-haspopup="true" aria-expanded="false" title="Provider and model">
+                            <span class="dot checking" id="pill-dot"></span>
+                            <span class="pill-provider-name" id="pill-provider-name">Codex Agent</span>
+                            <span class="pill-sep">·</span>
+                            <span class="pill-model-name" id="pill-model-name">Default</span>
+                            <svg class="pill-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        </button>
+                        <div class="model-popover" id="model-popover" role="menu">
+                            <div class="mp-label">Providers</div>
+                            <div id="pill-providers"></div>
+                            <div class="mp-label">Models</div>
+                            <input type="text" id="pill-filter" class="mp-filter" placeholder="Filter models…" autocomplete="off">
+                            <div id="pill-models" class="mp-models"></div>
+                        </div>
+                    </div>
+                    <button type="button" class="palette-btn" id="palette-btn" title="Command palette">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="8"/>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                        <span class="palette-btn-label">Commands</span>
+                        <kbd>⌘K</kbd>
+                    </button>
+                    <button class="icon-btn" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+                        <svg class="theme-icon-moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                        </svg>
+                        <svg class="theme-icon-sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+                        </svg>
+                    </button>
                     <button class="icon-btn" id="open-settings" title="Settings" onclick="Settings.showModal()">
                         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3"/>
@@ -61,6 +103,27 @@
                 </div>
             </div>
         </header>
+
+        <!-- Live streaming metrics (visible only while generating) -->
+        <div class="status-strip" id="status-strip">
+            <span class="status-dot"></span>
+            <span id="status-model"></span>
+            <span class="status-sep">·</span>
+            <span id="status-tps">0.0 tok/s</span>
+            <span class="status-sep">·</span>
+            <span id="status-elapsed">0:00</span>
+        </div>
+
+        <!-- Provider unreachable banner -->
+        <div class="offline-banner" id="offline-banner">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span id="offline-banner-text">Cannot reach the provider.</span>
+            <button type="button" id="offline-retry" class="offline-retry">Retry</button>
+        </div>
 
         <!-- Chat (the only view) -->
         <main class="main-content">
@@ -82,7 +145,21 @@
                     </div>
                 </div>
 
+                <button type="button" class="jump-pill" id="jump-pill" title="Scroll to the latest message">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <polyline points="19 12 12 19 5 12"/>
+                    </svg>
+                    Jump to latest
+                </button>
+
                 <div class="chat-input-container">
+                    <div class="slash-menu" id="slash-menu">
+                        <div class="slash-item" data-cmd="/voice"><span class="cmd">/voice</span><span class="desc">Start voice dictation</span></div>
+                        <div class="slash-item" data-cmd="/image"><span class="cmd">/image</span><span class="desc">Analyze an image</span></div>
+                        <div class="slash-item" data-cmd="/doc"><span class="cmd">/doc</span><span class="desc">Summarize a document</span></div>
+                        <div class="slash-item" data-cmd="/read"><span class="cmd">/read</span><span class="desc">Toggle auto-read of responses</span></div>
+                    </div>
                     <div id="chat-attachments" class="chat-attachments"></div>
                     <div class="chat-input">
                         <div class="tool-buttons">
@@ -132,7 +209,7 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="composer-hint">Enter to send · Shift+Enter for a new line · Paste images for vision</p>
+                    <p class="composer-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>↵</kbd> new line · <kbd>⌘K</kbd> commands · type <kbd>/</kbd> for tools</p>
                 </div>
             </div>
 
@@ -360,6 +437,19 @@
     <!-- Toast notifications -->
     <div id="toast-container" class="toast-container"></div>
 
+    <!-- Command palette (Cmd/Ctrl+K) -->
+    <div class="palette-overlay" id="palette-overlay">
+        <div class="palette">
+            <input type="text" id="palette-input" placeholder="Type a command or search…" autocomplete="off">
+            <div id="palette-list" class="palette-list"></div>
+            <div class="palette-foot">
+                <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+                <span><kbd>↵</kbd> select</span>
+                <span><kbd>esc</kbd> close</span>
+            </div>
+        </div>
+    </div>
+
     <!-- Content rendering: markdown, highlighting, diagrams -->
     <script src="/static/vendor/marked.min.js?v=1"></script>
     <script src="/static/vendor/purify.min.js?v=1"></script>
@@ -370,13 +460,14 @@
     <script src="/static/js/api.js?v=13"></script>
     <script src="/static/js/readaloud.js?v=1"></script>
     <script src="/static/js/selection.js?v=2"></script>
-    <script src="/static/js/chat.js?v=15"></script>
+    <script src="/static/js/chat.js?v=16"></script>
     <script src="/static/js/vision.js?v=8"></script>
-    <script src="/static/js/docs.js?v=9"></script>
+    <script src="/static/js/docs.js?v=10"></script>
     <script src="/static/js/voice.js?v=8"></script>
     <script src="/static/js/imagegen.js?v=8"></script>
     <script src="/static/js/settings.js?v=8"></script>
-    <script src="/static/js/sessions.js?v=14"></script>
-    <script src="/static/js/app.js?v=8"></script>
+    <script src="/static/js/sessions.js?v=17"></script>
+    <script src="/static/js/ui.js?v=1"></script>
+    <script src="/static/js/app.js?v=9"></script>
 </body>
 </html>

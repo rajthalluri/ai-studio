@@ -321,3 +321,40 @@ def last_user_message(session_id: str) -> Optional[str]:
             )
             row = cur.fetchone()
     return row[0] if row else None
+
+
+def trim_trailing_messages(session_id: str, count: int) -> int:
+    """
+    Delete up to ``count`` most recent messages from a session.
+
+    Used by the frontend's Regenerate / Edit & resend actions so a
+    replaced turn does not linger as a duplicate in the persisted
+    history. Returns the number of rows deleted (0 when the session is
+    unknown or has no messages).
+    """
+    count = int(count)
+    if count <= 0:
+        return 0
+    pool = db._get_pool()
+    if pool is None:
+        return 0
+    try:
+        sid = uuid.UUID(str(session_id))
+    except (ValueError, AttributeError, TypeError):
+        return 0
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM messages WHERE id IN (
+                    SELECT id FROM messages
+                    WHERE session_id = %s
+                    ORDER BY id DESC
+                    LIMIT %s
+                )
+                """,
+                (sid, count),
+            )
+            deleted = cur.rowcount
+        conn.commit()
+    return int(deleted or 0)

@@ -181,9 +181,16 @@ def _run_codex_turn(
     model: str,
     provider: str,
     cwd: str,
+    cancel_event: threading.Event,
+    client_box: Dict[str, Any],
 ) -> None:
     """
     Blocking worker: spin up one Codex client, run one turn, stream deltas.
+
+    ``cancel_event`` is set by the consumer when the idle timeout fires; the
+    stream loop checks it between events and bails out. ``client_box`` receives
+    the live ``Codex`` client so the consumer can close it (killing the agent
+    subprocess and cancelling the in-flight model request) from its own thread.
 
     Pushes tuples onto ``result_queue``:
       ("delta", text)   — incremental assistant text
@@ -193,6 +200,7 @@ def _run_codex_turn(
     """
     try:
         with Codex(CodexConfig(cwd=cwd)) as codex:
+            client_box["codex"] = codex
             thread = codex.thread_start(
                 model=model,
                 model_provider=provider,
@@ -206,6 +214,8 @@ def _run_codex_turn(
             completed_turn = None
 
             for event in handle.stream():
+                if cancel_event.is_set():
+                    break
                 payload = event.payload
                 if isinstance(payload, AgentMessageDeltaNotification):
                     if payload.turn_id == turn_id and payload.delta:
@@ -221,6 +231,9 @@ def _run_codex_turn(
                 ):
                     completed_turn = payload
 
+            if cancel_event.is_set():
+                result_queue.put(("error", "cancelled"))
+                return
             if completed_turn is None:
                 result_queue.put(
                     ("error", "Codex turn ended without a completion event")
@@ -267,9 +280,9 @@ async def codex_chat_stream(
     provider = os.environ.get("ORCH_CODEX_PROVIDER", "local")
     cwd = os.environ.get("ORCH_AGENT_CWD", "") or str(PROJECT_ROOT)
     try:
-        timeout = float(os.environ.get("ORCH_CODEX_TIMEOUT", "300"))
+        timeout = float(os.environ.get("ORCH_CODEX_TIMEOUT", "3600"))
     except ValueError:
-        timeout = 300.0
+        timeout = 3600.0
 
     # Multimodal (list) content can't go to the SDK as data URLs: decode any
     # images to files inside the agent cwd and reference them in the prompt.
@@ -279,16 +292,30 @@ async def codex_chat_stream(
         return
 
     result_queue: "queue.Queue" = queue.Queue()
+    cancel_event = threading.Event()
+    client_box: Dict[str, Any] = {}
     worker = threading.Thread(
         target=_run_codex_turn,
-        args=(result_queue, prompt, model_id, provider, cwd),
+        args=(result_queue, prompt, model_id, provider, cwd, cancel_event, client_box),
         name="codex-agent-turn",
         daemon=True,
     )
     worker.start()
 
+    # Idle timeout: the deadline resets on every event from the agent, so only
+    # a truly stalled turn times out (not one that is steadily making progress).
     deadline = time.monotonic() + timeout
     streamed_any_delta = False
+
+    def _cancel_turn() -> None:
+        """Best-effort teardown: drop the pending model request."""
+        cancel_event.set()
+        client = client_box.get("codex")
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001 — best-effort teardown
+                pass
 
     try:
         while True:
@@ -298,6 +325,7 @@ async def codex_chat_stream(
             kind, value = await asyncio.wait_for(
                 asyncio.to_thread(result_queue.get), timeout=remaining
             )
+            deadline = time.monotonic() + timeout
             if kind == "delta":
                 streamed_any_delta = True
                 yield {"text": value}
@@ -307,11 +335,17 @@ async def codex_chat_stream(
                     yield {"text": value}
                 return
             elif kind == "error":
+                if value == "cancelled":
+                    continue
                 yield {"error": value}
                 return
             else:  # "done"
                 return
     except asyncio.TimeoutError:
-        yield {"error": f"Codex agent timed out after {timeout:g}s"}
+        # Cancel the in-flight turn: close the SDK client so the agent
+        # subprocess is torn down and the pending model request is dropped.
+        _cancel_turn()
+        yield {"error": f"Codex agent idle for more than {timeout:g}s; turn cancelled"}
     except Exception as exc:  # noqa: BLE001
+        _cancel_turn()
         yield {"error": str(exc)}

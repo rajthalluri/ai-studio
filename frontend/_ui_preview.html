@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>UI Preview</title>
+<link rel="stylesheet" href="/static/vendor/github.min.css?v=1">
+<link rel="stylesheet" href="/static/css/style.css?v=13">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app-container">
+    <div class="app-main-column">
+        <main class="main-content">
+            <div class="chat-container">
+                <div id="chat-messages" class="chat-messages"></div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div id="selection-toolbar" class="sel-toolbar">
+    <button type="button" class="primary" data-sel-action="read">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        Read from here
+    </button>
+    <button type="button" data-sel-action="ask">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Ask about this
+    </button>
+    <span class="sep"></span>
+    <button type="button" data-sel-action="copy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        Copy
+    </button>
+</div>
+
+<div id="ra-settings-pop" class="ra-settings-pop">
+    <label class="ra-field"><span>Voice</span><select id="ra-voice"></select></label>
+    <label class="ra-field"><span>Speed</span><select id="ra-speed"></select></label>
+    <label class="ra-field ra-check"><input type="checkbox" id="ra-autoread"><span>Auto-read new responses</span></label>
+</div>
+
+<div id="toast-container" class="toast-container"></div>
+
+<script src="/static/vendor/marked.min.js?v=1"></script>
+<script src="/static/vendor/purify.min.js?v=1"></script>
+<script src="/static/vendor/hljs.min.js?v=1"></script>
+<script src="/static/js/render.js?v=3"></script>
+<script src="/static/js/readaloud.js?v=2"></script>
+<script src="/static/js/selection.js?v=1"></script>
+<script src="/static/js/chat.js?v=12"></script>
+<script>
+window.fetch = function () { return Promise.reject(new Error('offline preview')); };
+window.showToast = function () {};
+Render.init();
+
+ChatView.messages = [
+    { role: 'user', content: 'How does the new selection-based read aloud work?' },
+    { role: 'assistant', content: '## Selection-driven playback\n\nWhen you highlight any text inside a response, a small toolbar appears right at the selection. From there you can **read from the highlighted passage** through the end of the response, quote it into the composer to ask a follow-up, or just copy it.\n\nThe bottom action row keeps the message-level controls: copy the whole response, read it aloud, or export it as a PDF document.' },
+    { role: 'user', content: 'And during playback?' },
+    { role: 'assistant', content: 'While a response is being read, the action row is replaced by a compact mini-player inside that message: pause, resume, skip between responses, stop, and a gear for voice and speed settings. The message being read gets an accent border so you can always see where playback is.' }
+];
+
+const state = new URLSearchParams(location.search).get('state') || 'idle';
+
+if (state === 'playing') {
+    ReadAloud.isActive = true;
+    ReadAloud.queue = [3];
+    ReadAloud.pos = 0;
+    ReadAloud.state = 'playing';
+}
+
+ChatView.renderMessages({ scrollToBottom: false });
+
+if (state === 'toolbar') {
+    const contentEl = document.querySelector('.message.assistant .message-content');
+    const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+        if (node.textContent.trim().length > 30) break;
+    }
+    if (node) {
+        const range = document.createRange();
+        range.setStart(node, 2);
+        range.setEnd(node, Math.min(60, node.textContent.length));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        SelectionBar.init();
+        SelectionBar._evaluate();
+    }
+}
+
+if (state === 'exportmenu') {
+    const wrap = document.querySelector('.msg-export-wrap');
+    if (wrap) wrap.classList.add('open');
+}
+</script>
+</body>
+</html>
